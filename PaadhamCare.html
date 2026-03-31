@@ -1,0 +1,1593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a1628">
+<title>PaadhamCare · DFU Risk</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg:#0a1628;--surface:#111f38;--surface2:#162540;--surface3:#1e3055;
+  --ink:#e8f0fe;--ink2:#8fa8d0;--ink3:#4a6890;
+  --green:#22c97a;--green-dim:#0d3d24;
+  --amber:#f5a623;--amber-dim:#3d2800;
+  --red:#f04d4d;--red-dim:#3d0d0d;
+  --blue:#4a9eff;--border:#1e3055;--r:12px;
+  --font:'DM Sans',system-ui,sans-serif;
+  --mono:'DM Mono',monospace;
+}
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap');
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+html,body{height:100%;overflow:hidden;}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;
+  display:flex;flex-direction:column;max-width:480px;margin:0 auto;}
+
+/* SCREENS */
+.screen{display:none;flex-direction:column;height:100vh;overflow-y:auto;overflow-x:hidden;}
+.screen.active{display:flex;}
+
+/* TOPBAR */
+.topbar{background:var(--surface);border-bottom:1px solid var(--border);
+  padding:14px 16px 12px;display:flex;align-items:center;gap:12px;
+  position:sticky;top:0;z-index:10;flex-shrink:0;}
+.topbar-title{font-size:16px;font-weight:600;flex:1;}
+.topbar-sub{font-size:11px;color:var(--ink2);}
+.back-btn{background:var(--surface2);border:none;color:var(--blue);font-size:20px;
+  width:36px;height:36px;border-radius:8px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;}
+.icon-btn{background:var(--surface2);border:none;color:var(--ink2);font-size:16px;
+  width:36px;height:36px;border-radius:8px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;}
+
+/* CONTENT */
+.content{padding:16px;flex:1;}
+
+/* HOME */
+.home-header{background:var(--surface2);border-radius:var(--r);padding:20px;
+  margin-bottom:16px;border:1px solid var(--border);}
+.home-header h1{font-size:22px;font-weight:600;letter-spacing:-0.5px;margin-bottom:4px;}
+.home-header h1 span{color:var(--green);}
+.home-header p{font-size:12px;color:var(--ink2);line-height:1.5;}
+.stat-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:16px;}
+.stat-box{background:var(--surface);border:1px solid var(--border);border-radius:10px;
+  padding:12px 10px;text-align:center;}
+.stat-box .s-num{font-size:24px;font-weight:600;color:var(--green);font-family:var(--mono);}
+.stat-box .s-lbl{font-size:10px;color:var(--ink2);margin-top:2px;}
+.section-hdr{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;
+  color:var(--ink3);margin:0 0 10px;}
+
+/* PATIENT CARDS */
+.patient-card{background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--r);padding:14px 16px;margin-bottom:10px;cursor:pointer;
+  transition:border-color .15s;display:flex;align-items:center;gap:12px;}
+.patient-card:active{background:var(--surface2);}
+.patient-avatar{width:42px;height:42px;border-radius:50%;display:flex;
+  align-items:center;justify-content:center;font-size:16px;font-weight:600;flex-shrink:0;}
+.patient-info{flex:1;min-width:0;}
+.patient-name{font-size:15px;font-weight:500;}
+.patient-meta{font-size:11px;color:var(--ink2);margin-top:2px;}
+.risk-pill{font-size:10px;font-weight:500;padding:4px 10px;border-radius:20px;flex-shrink:0;}
+.pill-low{background:var(--green-dim);color:var(--green);}
+.pill-mod{background:var(--amber-dim);color:var(--amber);}
+.pill-high{background:var(--red-dim);color:var(--red);}
+.pill-new{background:var(--surface3);color:var(--ink2);}
+
+/* FAB */
+.fab{position:fixed;bottom:24px;right:50%;transform:translateX(50%);
+  max-width:calc(480px - 48px);width:calc(100% - 48px);
+  height:52px;border-radius:26px;background:var(--green);color:#0a1628;
+  font-size:15px;font-weight:600;border:none;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  box-shadow:0 4px 20px rgba(34,201,122,.4);z-index:100;transition:transform .15s;}
+.fab:active{transform:translateX(50%) scale(.97);}
+
+/* FORM */
+.form-section{background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--r);padding:16px;margin-bottom:14px;}
+.form-section-title{font-size:13px;font-weight:600;margin-bottom:2px;}
+.form-section-sub{font-size:11px;color:var(--ink3);margin-bottom:14px;line-height:1.4;}
+.field{margin-bottom:14px;}
+.field:last-child{margin-bottom:0;}
+.field label{display:block;font-size:11px;color:var(--ink2);margin-bottom:6px;}
+.field label .unit{color:var(--ink3);}
+.field input,.field select,.field textarea{width:100%;background:var(--surface2);
+  border:1px solid var(--border);border-radius:8px;padding:12px 14px;
+  font-family:var(--font);font-size:15px;color:var(--ink);outline:none;
+  -moz-appearance:textfield;transition:border-color .15s;}
+.field textarea{resize:none;min-height:72px;line-height:1.5;}
+.field input::-webkit-outer-spin-button,
+.field input::-webkit-inner-spin-button{-webkit-appearance:none;}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--blue);}
+.field select option{background:var(--surface2);}
+
+/* DERIVED */
+.derived-row{display:flex;align-items:center;justify-content:space-between;
+  background:var(--surface2);border:1px solid var(--border);border-radius:8px;
+  padding:10px 14px;margin-top:10px;}
+.derived-row .d-lbl{font-size:11px;color:var(--ink2);}
+.derived-row .d-val{font-family:var(--mono);font-size:15px;font-weight:500;color:var(--green);}
+.derived-row .d-val.warn{color:var(--amber);}
+.derived-row .d-val.danger{color:var(--red);}
+.adj-note{font-size:10px;color:var(--ink3);margin-top:6px;line-height:1.5;
+  border-left:2px solid var(--surface3);padding-left:8px;}
+.adj-flag{border-color:var(--amber);color:var(--amber);}
+
+/* PHOTO CAPTURE */
+.photo-section{background:var(--surface2);border:1px dashed var(--border);
+  border-radius:10px;padding:16px;text-align:center;margin-bottom:14px;
+  cursor:pointer;transition:border-color .15s;}
+.photo-section:active{border-color:var(--blue);}
+.photo-preview{width:100%;max-height:200px;object-fit:cover;border-radius:8px;
+  display:none;margin-bottom:10px;}
+.photo-preview.show{display:block;}
+.photo-btn{background:var(--surface3);border:1px solid var(--border);color:var(--blue);
+  font-family:var(--font);font-size:13px;padding:10px 20px;border-radius:8px;
+  cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
+.photo-hint{font-size:10px;color:var(--ink3);margin-top:8px;line-height:1.4;}
+
+/* WOUND COMPOSITION */
+.composition-bar{height:12px;border-radius:6px;overflow:hidden;
+  display:flex;margin:8px 0 4px;background:var(--surface3);}
+.comp-seg{height:100%;transition:width .3s;}
+.comp-gran{background:#22c97a;}
+.comp-slough{background:#f5a623;}
+.comp-eschar{background:#f04d4d;}
+.comp-legend{display:flex;gap:12px;font-size:10px;color:var(--ink2);}
+.comp-dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:4px;}
+
+/* SUBMIT */
+.submit-btn{width:100%;background:var(--green);color:#0a1628;border:none;
+  border-radius:12px;padding:16px;font-family:var(--font);font-size:15px;
+  font-weight:600;cursor:pointer;margin-top:16px;margin-bottom:32px;transition:opacity .15s;}
+.submit-btn:active{opacity:.85;}
+
+/* TABS */
+.timeline-tabs{display:flex;gap:6px;padding:14px 16px 0;background:var(--surface);
+  border-bottom:1px solid var(--border);flex-shrink:0;}
+.tab-btn{flex:1;background:transparent;border:none;
+  border-bottom:2px solid transparent;padding:8px 4px 10px;
+  font-family:var(--font);font-size:11px;font-weight:500;color:var(--ink3);
+  cursor:pointer;transition:color .15s,border-color .15s;text-align:center;}
+.tab-btn.active{color:var(--green);border-color:var(--green);}
+.tab-btn.has-data{color:var(--ink2);}
+.tab-btn.active.has-data{color:var(--green);}
+.tab-panel{display:none;padding:16px;}
+.tab-panel.active{display:block;}
+
+/* SCORE BANNER */
+.score-banner{border-radius:var(--r);padding:20px;margin-bottom:14px;
+  display:flex;align-items:center;justify-content:space-between;}
+.score-banner.low{background:var(--green-dim);border:1px solid #1a5c38;}
+.score-banner.mod{background:var(--amber-dim);border:1px solid #5c3d00;}
+.score-banner.high{background:var(--red-dim);border:1px solid #5c1414;}
+.score-banner.none{background:var(--surface);border:1px solid var(--border);}
+.score-banner .sb-num{font-size:52px;font-family:var(--mono);font-weight:500;line-height:1;}
+.score-banner.low .sb-num{color:var(--green);}
+.score-banner.mod .sb-num{color:var(--amber);}
+.score-banner.high .sb-num{color:var(--red);}
+.score-banner.none .sb-num{color:var(--ink3);}
+.score-banner .sb-right{text-align:right;}
+.score-banner .sb-label{font-size:11px;color:var(--ink2);margin-bottom:6px;}
+.score-banner .sb-risk{font-size:16px;font-weight:600;}
+.score-banner.low .sb-risk{color:var(--green);}
+.score-banner.mod .sb-risk{color:var(--amber);}
+.score-banner.high .sb-risk{color:var(--red);}
+.rec-box{background:var(--surface2);border-radius:10px;padding:14px;
+  font-size:13px;color:var(--ink2);line-height:1.6;margin-bottom:14px;
+  border-left:3px solid var(--blue);}
+.param-row{display:flex;align-items:center;justify-content:space-between;
+  padding:10px 0;border-bottom:1px solid var(--border);}
+.param-row:last-child{border-bottom:none;}
+.param-name{font-size:13px;color:var(--ink2);}
+.param-val{font-family:var(--mono);font-size:13px;}
+.param-score{width:28px;height:28px;border-radius:50%;display:flex;
+  align-items:center;justify-content:center;font-size:13px;font-weight:600;flex-shrink:0;}
+.ps0{background:var(--green-dim);color:var(--green);}
+.ps1{background:var(--amber-dim);color:var(--amber);}
+.ps2{background:var(--red-dim);color:var(--red);}
+.adj-section{background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--r);padding:14px;margin-top:14px;}
+.adj-title{font-size:11px;letter-spacing:1px;text-transform:uppercase;
+  color:var(--ink3);margin-bottom:12px;}
+.adj-item{display:flex;justify-content:space-between;align-items:center;
+  padding:6px 0;border-bottom:1px solid var(--border);}
+.adj-item:last-child{border-bottom:none;}
+.adj-name{font-size:12px;color:var(--ink2);}
+.adj-v{font-family:var(--mono);font-size:13px;font-weight:500;}
+.adj-v.flag{color:var(--amber);}
+
+/* WOUND IMAGE THUMBNAIL */
+.wound-thumb{width:100%;height:140px;object-fit:cover;border-radius:8px;
+  margin-bottom:12px;border:1px solid var(--border);}
+
+/* GI DISPLAY */
+.gi-display{background:var(--surface2);border:1px solid var(--border);
+  border-radius:10px;padding:14px;margin-bottom:14px;}
+.gi-title{font-size:11px;color:var(--ink3);letter-spacing:1px;
+  text-transform:uppercase;margin-bottom:10px;}
+.gi-pct{font-size:36px;font-family:var(--mono);font-weight:500;
+  color:var(--green);line-height:1;}
+.gi-sub{font-size:11px;color:var(--ink2);margin-top:4px;}
+
+/* TRAJECTORY */
+.traj-verdict{border-radius:var(--r);padding:16px;margin-bottom:14px;
+  font-size:13px;line-height:1.6;}
+.verdict-heal{background:var(--green-dim);border:1px solid #1a5c38;color:#6ee0a8;}
+.verdict-watch{background:var(--amber-dim);border:1px solid #5c3d00;color:#f5c870;}
+.verdict-poor{background:var(--red-dim);border:1px solid #5c1414;color:#f08080;}
+.verdict-title{font-weight:600;margin-bottom:6px;font-size:14px;}
+.traj-summary{background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--r);padding:16px;margin-bottom:14px;}
+.traj-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
+.traj-chip{font-size:11px;padding:4px 10px;border-radius:20px;}
+.chip-improve{background:var(--green-dim);color:var(--green);}
+.chip-worsen{background:var(--red-dim);color:var(--red);}
+.chip-stable{background:var(--surface3);color:var(--ink2);}
+.chart-card{background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--r);padding:16px;margin-bottom:14px;}
+.chart-card .c-title{font-size:12px;color:var(--ink2);margin-bottom:12px;font-weight:500;}
+
+/* OUTCOME SECTION */
+.outcome-checklist{background:var(--surface2);border-radius:10px;padding:14px;margin-top:10px;}
+.outcome-check-title{font-size:11px;color:var(--ink3);letter-spacing:1px;
+  text-transform:uppercase;margin-bottom:12px;}
+.check-row{display:flex;align-items:center;justify-content:space-between;
+  padding:8px 0;border-bottom:1px solid var(--border);}
+.check-row:last-child{border-bottom:none;}
+.check-label{font-size:13px;color:var(--ink2);}
+.check-options{display:flex;gap:6px;}
+.check-opt{background:var(--surface3);border:1px solid var(--border);
+  border-radius:6px;padding:4px 10px;font-size:11px;color:var(--ink2);
+  cursor:pointer;transition:all .15s;}
+.check-opt.selected{background:var(--green-dim);border-color:var(--green);color:var(--green);}
+.outcome-result{margin-top:14px;border-radius:10px;padding:12px 14px;
+  font-size:13px;font-weight:500;text-align:center;}
+.outcome-healed{background:var(--green-dim);color:var(--green);}
+.outcome-nonhealed{background:var(--amber-dim);color:var(--amber);}
+.outcome-poor{background:var(--red-dim);color:var(--red);}
+
+/* SETTINGS */
+.settings-item{background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--r);padding:16px;margin-bottom:12px;}
+.settings-title{font-size:13px;font-weight:600;margin-bottom:4px;}
+.settings-sub{font-size:11px;color:var(--ink3);margin-bottom:12px;line-height:1.4;}
+.settings-input{width:100%;background:var(--surface2);border:1px solid var(--border);
+  border-radius:8px;padding:12px 14px;font-family:var(--mono);font-size:13px;
+  color:var(--ink);outline:none;}
+.settings-input:focus{border-color:var(--blue);}
+.settings-btn{background:var(--surface3);border:1px solid var(--border);
+  color:var(--ink2);font-family:var(--font);font-size:13px;padding:10px 16px;
+  border-radius:8px;cursor:pointer;margin-top:10px;width:100%;}
+.settings-btn.danger{color:var(--red);border-color:var(--red-dim);}
+
+/* PIN OVERLAY */
+.pin-overlay{position:fixed;inset:0;background:var(--bg);z-index:1000;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:32px;}
+.pin-overlay.hidden{display:none;}
+.pin-title{font-size:20px;font-weight:600;margin-bottom:8px;text-align:center;}
+.pin-sub{font-size:13px;color:var(--ink2);margin-bottom:32px;text-align:center;}
+.pin-dots{display:flex;gap:16px;margin-bottom:32px;}
+.pin-dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--ink3);
+  transition:background .15s,border-color .15s;}
+.pin-dot.filled{background:var(--green);border-color:var(--green);}
+.pin-keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:240px;}
+.pin-key{background:var(--surface);border:1px solid var(--border);border-radius:12px;
+  padding:18px;font-size:20px;font-weight:500;text-align:center;cursor:pointer;
+  transition:background .1s;font-family:var(--mono);}
+.pin-key:active{background:var(--surface3);}
+.pin-key.del{font-size:14px;color:var(--ink2);}
+.pin-key.empty{background:transparent;border:none;cursor:default;}
+.pin-error{color:var(--red);font-size:12px;margin-top:12px;min-height:18px;}
+
+/* CSV EXPORT */
+.export-box{background:#0d1f14;border:1px solid var(--green-dim);
+  border-radius:8px;padding:14px;margin-top:12px;display:none;}
+.export-box.show{display:block;}
+.export-box pre{font-family:var(--mono);font-size:10px;color:var(--green);
+  white-space:pre-wrap;word-break:break-all;line-height:1.6;}
+
+/* EMPTY STATE */
+.empty-state{text-align:center;padding:40px 24px;color:var(--ink3);}
+.empty-state .e-icon{font-size:48px;margin-bottom:12px;opacity:.4;}
+.empty-state p{font-size:13px;line-height:1.6;}
+
+/* TOAST */
+.toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%) translateY(20px);
+  background:var(--surface3);border:1px solid var(--border);color:var(--ink);
+  padding:10px 20px;border-radius:20px;font-size:13px;opacity:0;
+  transition:opacity .2s,transform .2s;z-index:500;white-space:nowrap;}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+.add-data-btn{background:var(--surface3);border:1px solid var(--border);
+  color:var(--blue);font-family:var(--font);font-size:12px;
+  padding:6px 12px;border-radius:8px;cursor:pointer;}
+</style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════
+     PIN OVERLAY
+══════════════════════════════════════ -->
+<div class="pin-overlay" id="pin-overlay">
+  <div class="pin-title">PaadhamCare</div>
+  <div class="pin-sub" id="pin-sub">Enter PIN to access</div>
+  <div class="pin-dots">
+    <div class="pin-dot" id="pd0"></div>
+    <div class="pin-dot" id="pd1"></div>
+    <div class="pin-dot" id="pd2"></div>
+    <div class="pin-dot" id="pd3"></div>
+  </div>
+  <div class="pin-keypad">
+    <div class="pin-key" onclick="pinKey('1')">1</div>
+    <div class="pin-key" onclick="pinKey('2')">2</div>
+    <div class="pin-key" onclick="pinKey('3')">3</div>
+    <div class="pin-key" onclick="pinKey('4')">4</div>
+    <div class="pin-key" onclick="pinKey('5')">5</div>
+    <div class="pin-key" onclick="pinKey('6')">6</div>
+    <div class="pin-key" onclick="pinKey('7')">7</div>
+    <div class="pin-key" onclick="pinKey('8')">8</div>
+    <div class="pin-key" onclick="pinKey('9')">9</div>
+    <div class="pin-key empty"></div>
+    <div class="pin-key" onclick="pinKey('0')">0</div>
+    <div class="pin-key del" onclick="pinDel()">⌫</div>
+  </div>
+  <div class="pin-error" id="pin-error"></div>
+</div>
+
+<!-- ══════════════════════════════════════
+     SCREEN 1 — HOME
+══════════════════════════════════════ -->
+<div class="screen active" id="screen-home">
+  <div class="topbar">
+    <div style="flex:1">
+      <div class="topbar-title">PaadhamCare</div>
+      <div class="topbar-sub">DFU Risk Stratification · IDN-070</div>
+    </div>
+    <button class="icon-btn" onclick="goScreen('screen-settings')" title="Settings">⚙</button>
+  </div>
+  <div class="content">
+    <div class="home-header">
+      <h1>DFU <span>Risk</span> Monitor</h1>
+      <p>Dual-Channel Aptamer LFA · Padham Padhukaappom Thittam</p>
+    </div>
+    <div class="stat-row">
+      <div class="stat-box">
+        <div class="s-num" id="stat-total">0</div>
+        <div class="s-lbl">Enrolled</div>
+      </div>
+      <div class="stat-box">
+        <div class="s-num" id="stat-high" style="color:var(--red)">0</div>
+        <div class="s-lbl">High risk</div>
+      </div>
+      <div class="stat-box">
+        <div class="s-num" id="stat-complete">0</div>
+        <div class="s-lbl">Completed</div>
+      </div>
+    </div>
+    <div class="section-hdr">Patients</div>
+    <div id="patient-list"></div>
+  </div>
+  <button class="fab" onclick="goScreen('screen-new-patient')">+ New Patient</button>
+</div>
+
+<!-- ══════════════════════════════════════
+     SCREEN 2 — NEW PATIENT
+══════════════════════════════════════ -->
+<div class="screen" id="screen-new-patient">
+  <div class="topbar">
+    <button class="back-btn" onclick="goScreen('screen-home')">‹</button>
+    <div class="topbar-title">New Patient</div>
+  </div>
+  <div class="content" style="padding-bottom:0">
+    <div class="form-section">
+      <div class="form-section-title">Patient details</div>
+      <div class="form-section-sub">Basic registration information</div>
+      <div class="field"><label>Patient ID</label>
+        <input type="text" id="np-id" placeholder="PT001"></div>
+      <div class="field"><label>Name (optional)</label>
+        <input type="text" id="np-name" placeholder="Full name"></div>
+      <div class="field"><label>Age</label>
+        <input type="number" id="np-age" placeholder="45"></div>
+      <div class="field"><label>Sex</label>
+        <select id="np-sex">
+          <option value="M">Male</option>
+          <option value="F">Female</option>
+        </select>
+      </div>
+      <div class="field"><label>Diabetes type</label>
+        <select id="np-dm">
+          <option value="T2DM">Type 2 DM</option>
+          <option value="T1DM">Type 1 DM</option>
+        </select>
+      </div>
+      <div class="field"><label>Enrolment date</label>
+        <input type="date" id="np-date"></div>
+    </div>
+    <button class="submit-btn" onclick="registerPatient()">Register Patient →</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     SCREEN 3 — DATA ENTRY
+══════════════════════════════════════ -->
+<div class="screen" id="screen-entry">
+  <div class="topbar">
+    <button class="back-btn" onclick="goBack()">‹</button>
+    <div>
+      <div class="topbar-title" id="entry-title">Data Entry</div>
+      <div class="topbar-sub" id="entry-sub">Baseline</div>
+    </div>
+  </div>
+  <div class="content" style="padding-bottom:0">
+
+    <!-- Wound Photo -->
+    <div class="form-section">
+      <div class="form-section-title">Wound photograph</div>
+      <div class="form-section-sub">
+        Capture wound image for granulation index analysis.
+        CNN analysis activates once model is loaded.
+      </div>
+      <img class="photo-preview" id="photo-preview" src="" alt="Wound photo">
+      <div style="display:flex;gap:10px;justify-content:center">
+        <label class="photo-btn" for="photo-capture">
+          📷 Take photo
+          <input type="file" id="photo-capture" accept="image/*" capture="environment"
+            style="display:none" onchange="handlePhoto(this)">
+        </label>
+        <label class="photo-btn" for="photo-upload">
+          🖼 Upload
+          <input type="file" id="photo-upload" accept="image/*"
+            style="display:none" onchange="handlePhoto(this)">
+        </label>
+      </div>
+      <div class="photo-hint">
+        Photo stored per timepoint. CNN model will auto-calculate GI% once trained model is integrated.
+      </div>
+    </div>
+
+    <!-- GI Manual Entry (active now, hidden when CNN active) -->
+    <div class="form-section" id="gi-manual-section">
+      <div class="form-section-title">Granulation Index</div>
+      <div class="form-section-sub">
+        Visually estimate wound bed tissue composition.
+        These fields will be auto-filled by CNN once model is loaded.
+      </div>
+      <div class="field">
+        <label>Granulation tissue <span class="unit">(%)</span></label>
+        <input type="number" id="e-gran" placeholder="0" min="0" max="100" oninput="giCalc()">
+      </div>
+      <div class="field">
+        <label>Slough <span class="unit">(%)</span></label>
+        <input type="number" id="e-slough" placeholder="0" min="0" max="100" oninput="giCalc()">
+      </div>
+      <div class="field">
+        <label>Eschar <span class="unit">(%)</span></label>
+        <input type="number" id="e-eschar" placeholder="0" min="0" max="100" oninput="giCalc()">
+      </div>
+      <div id="gi-comp-display" style="display:none">
+        <div class="composition-bar">
+          <div class="comp-seg comp-gran" id="bar-gran" style="width:0%"></div>
+          <div class="comp-seg comp-slough" id="bar-slough" style="width:0%"></div>
+          <div class="comp-seg comp-eschar" id="bar-eschar" style="width:0%"></div>
+        </div>
+        <div class="comp-legend">
+          <span><span class="comp-dot" style="background:#22c97a"></span>Granulation</span>
+          <span><span class="comp-dot" style="background:#f5a623"></span>Slough</span>
+          <span><span class="comp-dot" style="background:#f04d4d"></span>Eschar</span>
+        </div>
+      </div>
+      <div class="derived-row" style="margin-top:12px">
+        <span class="d-lbl">GI% (granulation index)</span>
+        <span class="d-val" id="e-gi-pct">—</span>
+      </div>
+    </div>
+
+    <!-- Left Channel -->
+    <div class="form-section">
+      <div class="form-section-title">Left channel — wound exudate</div>
+      <div class="form-section-sub">From Trigit colorimetric analysis</div>
+      <div class="field"><label>VEGF <span class="unit">(pg/mL)</span></label>
+        <input type="number" id="e-vegf" placeholder="0.0" step="0.1" oninput="entryCalc()"></div>
+      <div class="field"><label>CXCL8 <span class="unit">(pg/mL)</span></label>
+        <input type="number" id="e-cxcl8" placeholder="0.0" step="0.1" oninput="entryCalc()"></div>
+      <div class="field"><label>CXCL10 <span class="unit">(pg/mL)</span></label>
+        <input type="number" id="e-cxcl10" placeholder="0.0" step="0.1" oninput="entryCalc()"></div>
+      <div class="derived-row">
+        <span class="d-lbl">CXCL8 / CXCL10 ratio</span>
+        <span class="d-val" id="e-ratio">—</span>
+      </div>
+    </div>
+
+    <!-- Right Channel -->
+    <div class="form-section">
+      <div class="form-section-title">Right channel — serum</div>
+      <div class="form-section-sub">GA raw from Trigit + albumin from SST tube</div>
+      <div class="field"><label>GA raw <span class="unit">(g/dL)</span></label>
+        <input type="number" id="e-ga-raw" placeholder="0.00" step="0.01" oninput="entryCalc()"></div>
+      <div class="field"><label>Total serum albumin <span class="unit">(g/dL)</span></label>
+        <input type="number" id="e-albumin" placeholder="0.00" step="0.01" oninput="entryCalc()"></div>
+      <div class="derived-row">
+        <span class="d-lbl">GA% = (GA raw ÷ Albumin) × 100</span>
+        <span class="d-val" id="e-ga-pct">—</span>
+      </div>
+    </div>
+
+    <!-- Clinical -->
+    <div class="form-section">
+      <div class="form-section-title">Clinical assessment</div>
+      <div class="form-section-sub">Bedside scoring — manual entry</div>
+      <div class="field">
+        <label>Saint Elian score <span class="unit">(0–30)</span></label>
+        <input type="number" id="e-se" placeholder="0" min="0" max="30" oninput="entryCalc()">
+      </div>
+    </div>
+
+    <!-- CBC Adjuncts -->
+    <div class="form-section">
+      <div class="form-section-title">CBC — adjunct markers</div>
+      <div class="form-section-sub">Not in core score. Systemic inflammation indicators.</div>
+      <div class="field"><label>RDW <span class="unit">(%)</span></label>
+        <input type="number" id="e-rdw" placeholder="0.0" step="0.1" oninput="entryCalc()"></div>
+      <div class="field"><label>Neutrophil count <span class="unit">(×10³/µL)</span></label>
+        <input type="number" id="e-neut" placeholder="0.00" step="0.01" oninput="entryCalc()"></div>
+      <div class="field"><label>Lymphocyte count <span class="unit">(×10³/µL)</span></label>
+        <input type="number" id="e-lymph" placeholder="0.00" step="0.01" oninput="entryCalc()"></div>
+      <div class="derived-row">
+        <span class="d-lbl">RDW / Albumin ratio</span>
+        <span class="d-val" id="e-rdwalb">—</span>
+      </div>
+      <div class="derived-row" style="margin-top:8px">
+        <span class="d-lbl">NLR (Neutrophil / Lymphocyte)</span>
+        <span class="d-val" id="e-nlr">—</span>
+      </div>
+      <div class="adj-note" id="e-adj-note" style="margin-top:10px">
+        Enter CBC values to see adjunct markers.
+      </div>
+    </div>
+
+    <!-- Notes -->
+    <div class="form-section">
+      <div class="form-section-title">Clinical notes</div>
+      <div class="field">
+        <label>Observations / remarks</label>
+        <textarea id="e-notes" placeholder="Any relevant clinical observations, wound appearance, dressing type used..."></textarea>
+      </div>
+    </div>
+
+    <!-- Week 12 Outcome (blinded — shown separately) -->
+    <div class="form-section" id="e-outcome-section" style="display:none">
+      <div class="form-section-title">Week 12 objective outcome</div>
+      <div class="form-section-sub">
+        Complete this BEFORE viewing the composite score.
+        Outcome is derived from objective measurements — not subjective assessment.
+      </div>
+      <div class="outcome-checklist">
+        <div class="outcome-check-title">Wound area reduction from baseline</div>
+        <div class="check-row">
+          <span class="check-label">Area reduction</span>
+          <div class="check-options">
+            <div class="check-opt" id="ar-0" onclick="selectCheck('ar','0')">&lt;25%</div>
+            <div class="check-opt" id="ar-1" onclick="selectCheck('ar','1')">25–50%</div>
+            <div class="check-opt" id="ar-2" onclick="selectCheck('ar','2')">&gt;50%</div>
+            <div class="check-opt" id="ar-3" onclick="selectCheck('ar','3')">&gt;95%</div>
+          </div>
+        </div>
+        <div class="check-row">
+          <span class="check-label">Epithelialisation</span>
+          <div class="check-options">
+            <div class="check-opt" id="ep-0" onclick="selectCheck('ep','0')">None</div>
+            <div class="check-opt" id="ep-1" onclick="selectCheck('ep','1')">Partial</div>
+            <div class="check-opt" id="ep-2" onclick="selectCheck('ep','2')">Near-complete</div>
+            <div class="check-opt" id="ep-3" onclick="selectCheck('ep','3')">Complete</div>
+          </div>
+        </div>
+        <div class="check-row">
+          <span class="check-label">Active infection</span>
+          <div class="check-options">
+            <div class="check-opt" id="inf-yes" onclick="selectCheck('inf','yes')">Yes</div>
+            <div class="check-opt" id="inf-no" onclick="selectCheck('inf','no')">No</div>
+          </div>
+        </div>
+        <div class="check-row">
+          <span class="check-label">Amputation performed</span>
+          <div class="check-options">
+            <div class="check-opt" id="amp-yes" onclick="selectCheck('amp','yes')">Yes</div>
+            <div class="check-opt" id="amp-no" onclick="selectCheck('amp','no')">No</div>
+          </div>
+        </div>
+      </div>
+      <div id="outcome-result" class="outcome-result" style="display:none"></div>
+    </div>
+
+    <button class="submit-btn" onclick="saveEntry()">Save & Generate Report →</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     SCREEN 4 — PATIENT DASHBOARD
+══════════════════════════════════════ -->
+<div class="screen" id="screen-patient">
+  <div class="topbar">
+    <button class="back-btn" onclick="goScreen('screen-home')">‹</button>
+    <div style="flex:1">
+      <div class="topbar-title" id="pt-name-header">Patient</div>
+      <div class="topbar-sub" id="pt-meta-header"></div>
+    </div>
+    <button class="icon-btn" onclick="exportPatientCSV()" title="Export CSV">⬇</button>
+    <button class="add-data-btn" id="pt-add-btn" onclick="startEntry()">+ Add data</button>
+  </div>
+  <div class="timeline-tabs">
+    <button class="tab-btn" id="tab-t0" onclick="showTab(0)">Baseline</button>
+    <button class="tab-btn" id="tab-t6" onclick="showTab(6)">Week 6</button>
+    <button class="tab-btn" id="tab-t12" onclick="showTab(12)">Week 12</button>
+    <button class="tab-btn" id="tab-traj" onclick="showTab('traj')">Trajectory</button>
+  </div>
+  <div style="flex:1;overflow-y:auto">
+    <div class="tab-panel" id="panel-t0"></div>
+    <div class="tab-panel" id="panel-t6"></div>
+    <div class="tab-panel" id="panel-t12"></div>
+    <div class="tab-panel" id="panel-traj"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     SCREEN 5 — SETTINGS
+══════════════════════════════════════ -->
+<div class="screen" id="screen-settings">
+  <div class="topbar">
+    <button class="back-btn" onclick="goScreen('screen-home')">‹</button>
+    <div class="topbar-title">Settings</div>
+  </div>
+  <div class="content">
+
+    <div class="settings-item">
+      <div class="settings-title">PIN protection</div>
+      <div class="settings-sub">
+        Set a 4-digit PIN to protect patient data.
+        Leave blank to disable PIN lock.
+      </div>
+      <input class="settings-input" type="password" id="pin-input"
+        placeholder="Enter new 4-digit PIN" maxlength="4">
+      <button class="settings-btn" onclick="savePin()">Save PIN</button>
+      <button class="settings-btn" style="margin-top:8px" onclick="clearPin()">Remove PIN</button>
+    </div>
+
+    <div class="settings-item">
+      <div class="settings-title">CNN model — wound imaging</div>
+      <div class="settings-sub">
+        Once your CNN model is trained in Colab and exported to TensorFlow.js,
+        place the model files in the same folder as this HTML file and
+        enter the model path below. GI% will then be auto-calculated from photos.
+      </div>
+      <input class="settings-input" type="text" id="model-path-input"
+        placeholder="./tfjs_model/model.json"
+        value="">
+      <button class="settings-btn" onclick="saveModelPath()">Save model path</button>
+      <div style="font-size:11px;color:var(--ink3);margin-top:8px;line-height:1.5">
+        Status: <span id="model-status" style="color:var(--amber)">No model loaded — manual GI% entry active</span>
+      </div>
+    </div>
+
+    <div class="settings-item">
+      <div class="settings-title">Study information</div>
+      <div class="settings-sub">Shown on exported reports</div>
+      <div class="field" style="margin-bottom:10px">
+        <label>Site / PHC name</label>
+        <input class="settings-input" type="text" id="site-name"
+          placeholder="PHC Thanjavur">
+      </div>
+      <div class="field" style="margin-bottom:0">
+        <label>Investigator name</label>
+        <input class="settings-input" type="text" id="investigator-name"
+          placeholder="Dr. Name">
+      </div>
+      <button class="settings-btn" onclick="saveStudyInfo()">Save</button>
+    </div>
+
+    <div class="settings-item">
+      <div class="settings-title">Export all data</div>
+      <div class="settings-sub">
+        Download all patient data as CSV for Colab analysis.
+      </div>
+      <button class="settings-btn" onclick="exportAllCSV()">Export all patients CSV</button>
+      <div class="export-box" id="all-export-box">
+        <pre id="all-export-text"></pre>
+      </div>
+    </div>
+
+    <div class="settings-item">
+      <div class="settings-title" style="color:var(--red)">Danger zone</div>
+      <div class="settings-sub">This will permanently delete all patient data.</div>
+      <button class="settings-btn danger" onclick="clearAllData()">Clear all data</button>
+    </div>
+
+    <div style="text-align:center;font-size:10px;color:var(--ink3);
+      padding:20px 0 40px;line-height:1.8">
+      PaadhamCare v2.0 · IDN-070<br>
+      Dual-Channel Aptamer LFA · Padham Padhukaappom Thittam<br>
+      All data stored locally on this device
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ══════════════════════════════════════════════
+//  STORAGE
+// ══════════════════════════════════════════════
+const DB = {
+  save: (k,v) => localStorage.setItem(k, JSON.stringify(v)),
+  load: (k,def=null) => { try { const v=localStorage.getItem(k); return v?JSON.parse(v):def; } catch { return def; } },
+  del:  (k) => localStorage.removeItem(k),
+  all:  () => {
+    const ids = DB.load('patient_ids',[]);
+    return ids.map(id=>DB.load('pt_'+id)).filter(Boolean);
+  }
+};
+
+// ══════════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════════
+let currentPatientId = null;
+let currentTimepoint = 0;
+let screenHistory    = ['screen-home'];
+let charts           = {};
+let photoDataUrl     = null;
+let outcomeChecks    = { ar:null, ep:null, inf:null, amp:null };
+
+// ══════════════════════════════════════════════
+//  THRESHOLDS (update after pilot calibration)
+// ══════════════════════════════════════════════
+const T = {
+  ga:    { low:16, high:22 },
+  ratio: { low:10, high:25 },
+  vegf:  { low:200, high:100 },
+  se:    { low:8, high:18 },   // Saint Elian 0-30, thresholds updated
+  gi:    { healed:75, nonhealed:25 }  // GI% outcome thresholds
+};
+
+function scoreP(val,low,high,hiWorse) {
+  if(hiWorse) return val<low?0:val<high?1:2;
+  else        return val>low?0:val>high?1:2;
+}
+
+// ══════════════════════════════════════════════
+//  PIN SYSTEM
+// ══════════════════════════════════════════════
+let pinBuffer = '';
+
+function initPin() {
+  const pin = DB.load('app_pin');
+  if(pin) {
+    document.getElementById('pin-overlay').classList.remove('hidden');
+    document.getElementById('pin-sub').textContent = 'Enter PIN to access';
+  } else {
+    document.getElementById('pin-overlay').classList.add('hidden');
+  }
+}
+
+function pinKey(k) {
+  if(pinBuffer.length>=4) return;
+  pinBuffer += k;
+  updatePinDots();
+  if(pinBuffer.length===4) setTimeout(checkPin, 100);
+}
+
+function pinDel() {
+  pinBuffer = pinBuffer.slice(0,-1);
+  updatePinDots();
+  document.getElementById('pin-error').textContent='';
+}
+
+function updatePinDots() {
+  for(let i=0;i<4;i++) {
+    document.getElementById('pd'+i).classList.toggle('filled', i<pinBuffer.length);
+  }
+}
+
+function checkPin() {
+  const saved = DB.load('app_pin');
+  if(pinBuffer===saved) {
+    document.getElementById('pin-overlay').classList.add('hidden');
+    pinBuffer='';
+    updatePinDots();
+  } else {
+    document.getElementById('pin-error').textContent='Incorrect PIN';
+    pinBuffer='';
+    updatePinDots();
+  }
+}
+
+function savePin() {
+  const v = document.getElementById('pin-input').value.trim();
+  if(v.length!==4||!/^\d{4}$/.test(v)) { toast('Enter a valid 4-digit PIN'); return; }
+  DB.save('app_pin', v);
+  document.getElementById('pin-input').value='';
+  toast('PIN saved');
+}
+
+function clearPin() {
+  DB.del('app_pin');
+  toast('PIN removed');
+}
+
+// ══════════════════════════════════════════════
+//  NAVIGATION
+// ══════════════════════════════════════════════
+function goScreen(id) {
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  if(screenHistory[screenHistory.length-1]!==id) screenHistory.push(id);
+  destroyCharts();
+}
+
+function goBack() {
+  screenHistory.pop();
+  const prev = screenHistory[screenHistory.length-1]||'screen-home';
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(prev).classList.add('active');
+  destroyCharts();
+}
+
+function destroyCharts() {
+  Object.values(charts).forEach(c=>{try{c.destroy();}catch{}});
+  charts={};
+}
+
+// ══════════════════════════════════════════════
+//  TOAST
+// ══════════════════════════════════════════════
+function toast(msg) {
+  const el=document.getElementById('toast');
+  el.textContent=msg;
+  el.classList.add('show');
+  setTimeout(()=>el.classList.remove('show'),2500);
+}
+
+// ══════════════════════════════════════════════
+//  HOME
+// ══════════════════════════════════════════════
+function renderHome() {
+  const patients=DB.all();
+  document.getElementById('stat-total').textContent=patients.length;
+  document.getElementById('stat-high').textContent=patients.filter(p=>latestRisk(p)==='high').length;
+  document.getElementById('stat-complete').textContent=patients.filter(p=>p.data&&p.data[12]).length;
+
+  const list=document.getElementById('patient-list');
+  if(!patients.length) {
+    list.innerHTML=`<div class="empty-state"><div class="e-icon">🦶</div>
+      <p>No patients enrolled yet.<br>Tap + New Patient to begin.</p></div>`;
+    return;
+  }
+
+  list.innerHTML=patients.map(p=>{
+    const risk=latestRisk(p);
+    const tpDone=[0,6,12].filter(t=>p.data&&p.data[t]).length;
+    const pillCls=risk==='high'?'pill-high':risk==='mod'?'pill-mod':risk==='low'?'pill-low':'pill-new';
+    const pillTxt=risk==='high'?'High risk':risk==='mod'?'Moderate':risk==='low'?'Low risk':'New';
+    const initials=(p.name||p.id||'?').slice(0,2).toUpperCase();
+    const avatarBg=risk==='high'?'var(--red-dim)':risk==='mod'?'var(--amber-dim)':
+                   risk==='low'?'var(--green-dim)':'var(--surface3)';
+    const avatarClr=risk==='high'?'var(--red)':risk==='mod'?'var(--amber)':
+                    risk==='low'?'var(--green)':'var(--ink2)';
+    return `<div class="patient-card" onclick="openPatient('${p.id}')">
+      <div class="patient-avatar" style="background:${avatarBg};color:${avatarClr}">${initials}</div>
+      <div class="patient-info">
+        <div class="patient-name">${p.name||p.id}</div>
+        <div class="patient-meta">${p.id} · ${p.dm} · ${tpDone}/3 timepoints</div>
+      </div>
+      <span class="risk-pill ${pillCls}">${pillTxt}</span>
+    </div>`;
+  }).join('');
+}
+
+function latestRisk(p) {
+  const tps=[12,6,0].filter(t=>p.data&&p.data[t]);
+  if(!tps.length) return 'new';
+  const d=p.data[tps[0]];
+  if(!d||d.composite===undefined) return 'new';
+  return d.composite<=2?'low':d.composite<=5?'mod':'high';
+}
+
+// ══════════════════════════════════════════════
+//  NEW PATIENT
+// ══════════════════════════════════════════════
+function registerPatient() {
+  const id=document.getElementById('np-id').value.trim();
+  if(!id){toast('Enter a Patient ID');return;}
+  const ids=DB.load('patient_ids',[]);
+  if(ids.includes(id)){toast('Patient ID already exists');return;}
+  const p={
+    id, name:document.getElementById('np-name').value.trim(),
+    age:document.getElementById('np-age').value,
+    sex:document.getElementById('np-sex').value,
+    dm:document.getElementById('np-dm').value,
+    enrolled:document.getElementById('np-date').value,
+    data:{}
+  };
+  ids.push(id);
+  DB.save('patient_ids',ids);
+  DB.save('pt_'+id,p);
+  toast('Patient registered');
+  ['np-id','np-name','np-age'].forEach(f=>document.getElementById(f).value='');
+  renderHome();
+  openPatient(id);
+}
+
+// ══════════════════════════════════════════════
+//  OPEN PATIENT
+// ══════════════════════════════════════════════
+function openPatient(id) {
+  currentPatientId=id;
+  const p=DB.load('pt_'+id);
+  document.getElementById('pt-name-header').textContent=p.name||p.id;
+  document.getElementById('pt-meta-header').textContent=
+    `${p.id} · ${p.dm} · Age ${p.age||'—'} · ${p.sex||''}`;
+
+  const done=[0,6,12].filter(t=>p.data&&p.data[t]);
+  const next=[0,6,12].find(t=>!done.includes(t));
+
+  ['t0','t6','t12','traj'].forEach(t=>{
+    const btn=document.getElementById('tab-t'+t);
+    const tp=t==='traj'?null:parseInt(t.replace('t',''));
+    if(tp!==null&&done.includes(tp)) btn.classList.add('has-data');
+    else btn.classList.remove('has-data');
+  });
+
+  const addBtn=document.getElementById('pt-add-btn');
+  if(next!==undefined){
+    addBtn.style.display='block';
+    addBtn.textContent=`+ ${next===0?'Baseline':'Week '+next}`;
+  } else { addBtn.style.display='none'; }
+
+  renderAllPanels(p);
+  goScreen('screen-patient');
+  showTab(done.length?done[done.length-1]:0);
+}
+
+// ══════════════════════════════════════════════
+//  PHOTO HANDLING
+// ══════════════════════════════════════════════
+function handlePhoto(input) {
+  const file=input.files[0];
+  if(!file) return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    photoDataUrl=e.target.result;
+    const preview=document.getElementById('photo-preview');
+    preview.src=photoDataUrl;
+    preview.classList.add('show');
+    toast('Photo captured');
+    // CNN slot: if model loaded, run inference here
+    // runCNNInference(photoDataUrl);
+  };
+  reader.readAsDataURL(file);
+}
+
+// ══════════════════════════════════════════════
+//  GI CALCULATION
+// ══════════════════════════════════════════════
+function giCalc() {
+  const g=id=>{const v=parseFloat(document.getElementById(id).value);return isNaN(v)?null:v;};
+  const gran=g('e-gran'), slough=g('e-slough'), eschar=g('e-eschar');
+  if(gran!==null||slough!==null||eschar!==null) {
+    const total=(gran||0)+(slough||0)+(eschar||0);
+    const disp=document.getElementById('gi-comp-display');
+    disp.style.display='block';
+    if(total>0) {
+      document.getElementById('bar-gran').style.width=((gran||0)/total*100)+'%';
+      document.getElementById('bar-slough').style.width=((slough||0)/total*100)+'%';
+      document.getElementById('bar-eschar').style.width=((eschar||0)/total*100)+'%';
+    }
+    const giEl=document.getElementById('e-gi-pct');
+    if(gran!==null) {
+      giEl.textContent=gran.toFixed(0)+'%';
+      giEl.className='d-val'+(gran>=75?'':gran>=25?' warn':' danger');
+    }
+  }
+}
+
+// ══════════════════════════════════════════════
+//  ENTRY CALCULATIONS
+// ══════════════════════════════════════════════
+function entryCalc() {
+  const g=id=>{const v=parseFloat(document.getElementById(id).value);return isNaN(v)?null:v;};
+  const cxcl8=g('e-cxcl8'),cxcl10=g('e-cxcl10'),gaRaw=g('e-ga-raw'),alb=g('e-albumin');
+  const rdw=g('e-rdw'),neut=g('e-neut'),lymph=g('e-lymph');
+
+  // Ratio
+  if(cxcl8!==null&&cxcl10!==null&&cxcl10>0) {
+    const r=cxcl8/cxcl10;
+    const el=document.getElementById('e-ratio');
+    el.textContent=r.toFixed(1);
+    el.className='d-val'+(r>25?' danger':r>10?' warn':'');
+  } else document.getElementById('e-ratio').textContent='—';
+
+  // GA%
+  if(gaRaw!==null&&alb!==null&&alb>0) {
+    const ga=gaRaw/alb*100;
+    const el=document.getElementById('e-ga-pct');
+    el.textContent=ga.toFixed(1)+'%';
+    el.className='d-val'+(ga>22?' danger':ga>16?' warn':'');
+  } else document.getElementById('e-ga-pct').textContent='—';
+
+  // RDW/Alb
+  if(rdw!==null&&alb!==null&&alb>0) {
+    const ra=rdw/alb;
+    const el=document.getElementById('e-rdwalb');
+    el.textContent=ra.toFixed(2);
+    el.className='d-val'+(ra>4.5?' warn':'');
+  } else document.getElementById('e-rdwalb').textContent='—';
+
+  // NLR
+  if(neut!==null&&lymph!==null&&lymph>0) {
+    const nlr=neut/lymph;
+    const el=document.getElementById('e-nlr');
+    el.textContent=nlr.toFixed(1);
+    el.className='d-val'+(nlr>3?' warn':'');
+  } else document.getElementById('e-nlr').textContent='—';
+
+  // Adjunct note
+  const alb2=alb;
+  const rdwAlb=(rdw!==null&&alb2!==null&&alb2>0)?(rdw/alb2):null;
+  const nlrVal=(neut!==null&&lymph!==null&&lymph>0)?(neut/lymph):null;
+  const flags=[];
+  if(rdwAlb!==null&&rdwAlb>4.5) flags.push('RDW/Albumin elevated >4.5');
+  if(nlrVal!==null&&nlrVal>3)   flags.push('NLR elevated >3 — systemic inflammation');
+  if(alb2!==null&&alb2<3.5)     flags.push('Hypoalbuminaemia <3.5 g/dL');
+  const note=document.getElementById('e-adj-note');
+  note.textContent=flags.length?'⚠ '+flags.join(' · '):'Adjunct markers within range.';
+  note.className='adj-note'+(flags.length?' adj-flag':'');
+}
+
+// ══════════════════════════════════════════════
+//  OUTCOME CHECKLIST
+// ══════════════════════════════════════════════
+function selectCheck(group, val) {
+  document.querySelectorAll(`[id^="${group}-"]`).forEach(el=>el.classList.remove('selected'));
+  document.getElementById(`${group}-${val}`).classList.add('selected');
+  outcomeChecks[group]=val;
+  computeOutcome();
+}
+
+function computeOutcome() {
+  const {ar,ep,inf,amp}=outcomeChecks;
+  const resultEl=document.getElementById('outcome-result');
+  if(!ar&&!ep) { resultEl.style.display='none'; return; }
+  resultEl.style.display='block';
+  if(amp==='yes') {
+    resultEl.className='outcome-result outcome-poor';
+    resultEl.textContent='Outcome: Amputated';
+    return;
+  }
+  const healed = (ar==='3'||ar==='2') && (ep==='3'||ep==='2') && inf!=='yes';
+  const poor   = ar==='0' && (ep==='0'||ep==='1');
+  if(healed) {
+    resultEl.className='outcome-result outcome-healed';
+    resultEl.textContent='Outcome: Healed ✓';
+  } else if(poor) {
+    resultEl.className='outcome-result outcome-poor';
+    resultEl.textContent='Outcome: Poor healing — high amputation risk';
+  } else {
+    resultEl.className='outcome-result outcome-nonhealed';
+    resultEl.textContent='Outcome: Non-healed — continued management required';
+  }
+}
+
+function deriveOutcomeCode() {
+  const {ar,ep,inf,amp}=outcomeChecks;
+  if(amp==='yes') return 2;
+  if(!ar) return null;
+  const healed=(ar==='3'||ar==='2')&&(ep==='3'||ep==='2')&&inf!=='yes';
+  const poor=ar==='0'&&(ep==='0'||ep==='1');
+  if(healed) return 0;
+  if(poor)   return 2;
+  return 1;
+}
+
+// ══════════════════════════════════════════════
+//  START ENTRY
+// ══════════════════════════════════════════════
+function startEntry() {
+  const p=DB.load('pt_'+currentPatientId);
+  const done=[0,6,12].filter(t=>p.data&&p.data[t]);
+  const next=[0,6,12].find(t=>!done.includes(t));
+  if(next===undefined){toast('All timepoints complete');return;}
+  currentTimepoint=next;
+
+  document.getElementById('entry-title').textContent=p.name||p.id;
+  document.getElementById('entry-sub').textContent=
+    next===0?'Baseline (Week 0)':`Week ${next} follow-up`;
+
+  document.getElementById('e-outcome-section').style.display=next===12?'block':'none';
+
+  ['e-vegf','e-cxcl8','e-cxcl10','e-ga-raw','e-albumin','e-se',
+   'e-rdw','e-neut','e-lymph','e-gran','e-slough','e-eschar','e-notes']
+    .forEach(f=>document.getElementById(f).value='');
+
+  document.getElementById('photo-preview').classList.remove('show');
+  document.getElementById('gi-comp-display').style.display='none';
+  document.getElementById('outcome-result').style.display='none';
+  photoDataUrl=null;
+  outcomeChecks={ar:null,ep:null,inf:null,amp:null};
+  document.querySelectorAll('.check-opt').forEach(el=>el.classList.remove('selected'));
+
+  ['e-ratio','e-ga-pct','e-rdwalb','e-nlr','e-gi-pct'].forEach(id=>{
+    document.getElementById(id).textContent='—';
+    document.getElementById(id).className='d-val';
+  });
+
+  screenHistory.push('screen-patient');
+  goScreen('screen-entry');
+}
+
+// ══════════════════════════════════════════════
+//  SAVE ENTRY
+// ══════════════════════════════════════════════
+function saveEntry() {
+  const g=id=>{const v=parseFloat(document.getElementById(id).value);return isNaN(v)?null:v;};
+  const vegf=g('e-vegf'),cxcl8=g('e-cxcl8'),cxcl10=g('e-cxcl10');
+  const gaRaw=g('e-ga-raw'),alb=g('e-albumin'),se=g('e-se');
+  const gran=g('e-gran');
+
+  if([vegf,cxcl8,cxcl10,gaRaw,alb,se].some(v=>v===null)) {
+    toast('Fill all biomarker fields'); return;
+  }
+
+  const gaPct=gaRaw/alb*100;
+  const ratio=cxcl8/(cxcl10+1e-6);
+  const rdw=g('e-rdw'),neut=g('e-neut'),lymph=g('e-lymph');
+  const slough=g('e-slough'),eschar=g('e-eschar');
+
+  const s_ga    = scoreP(gaPct,  T.ga.low,    T.ga.high,    true);
+  const s_ratio = scoreP(ratio,  T.ratio.low, T.ratio.high, true);
+  const s_vegf  = scoreP(vegf,   T.vegf.low,  T.vegf.high,  false);
+  const s_se    = scoreP(se,     T.se.low,    T.se.high,    true);
+  const composite = s_ga+s_ratio+s_vegf+s_se;
+
+  // GI-based outcome at week 12
+  let outcome=null;
+  if(currentTimepoint===12) {
+    outcome=deriveOutcomeCode();
+    // Also use GI% if available and outcome not from checklist
+    if(outcome===null&&gran!==null) {
+      outcome=gran>=T.gi.healed?0:gran>=T.gi.nonhealed?1:2;
+    }
+  }
+
+  const entry={
+    date:new Date().toLocaleDateString('en-IN'),
+    vegf,cxcl8,cxcl10,gaRaw,gaPct,albumin:alb,
+    ratio,se,gran,slough,eschar,
+    rdw,neutrophil:neut,lymphocyte:lymph,
+    rdwAlb:(rdw&&alb)?rdw/alb:null,
+    nlr:(neut&&lymph)?neut/lymph:null,
+    s_ga,s_ratio,s_vegf,s_se,composite,
+    outcome,
+    outcomeChecks:{...outcomeChecks},
+    photo:photoDataUrl,
+    notes:document.getElementById('e-notes').value.trim()
+  };
+
+  const p=DB.load('pt_'+currentPatientId);
+  p.data[currentTimepoint]=entry;
+  DB.save('pt_'+currentPatientId,p);
+
+  toast('Data saved');
+  renderHome();
+  openPatient(currentPatientId);
+}
+
+// ══════════════════════════════════════════════
+//  TABS
+// ══════════════════════════════════════════════
+function showTab(tp) {
+  ['t0','t6','t12','traj'].forEach(t=>{
+    document.getElementById('tab-t'+t).classList.remove('active');
+    document.getElementById('panel-t'+t).classList.remove('active');
+  });
+  const key=tp==='traj'?'traj':'t'+tp;
+  document.getElementById('tab-t'+key).classList.add('active');
+  document.getElementById('panel-t'+key).classList.add('active');
+  if(tp==='traj') renderTrajectory();
+}
+
+// ══════════════════════════════════════════════
+//  RENDER PANELS
+// ══════════════════════════════════════════════
+function renderAllPanels(p) {
+  [0,6,12].forEach(tp=>{
+    const panel=document.getElementById('panel-t'+(tp===0?'0':tp));
+    const d=p.data&&p.data[tp];
+    if(!d) {
+      const lbl={0:'baseline',6:'Week 6',12:'Week 12'};
+      panel.innerHTML=`<div style="padding:16px">
+        <div style="background:var(--surface2);border:1px dashed var(--border);
+          border-radius:var(--r);padding:24px;text-align:center">
+          <p style="font-size:13px;color:var(--ink3);margin-bottom:14px">
+            No ${lbl[tp]} data recorded yet.</p>
+          <button class="add-data-btn" onclick="startEntry()">Add ${lbl[tp]} data</button>
+        </div></div>`;
+    } else {
+      panel.innerHTML=buildDataPanel(d,tp);
+    }
+  });
+  document.getElementById('panel-traj').innerHTML='';
+}
+
+function buildDataPanel(d,tp) {
+  const risk=d.composite<=2?'low':d.composite<=5?'mod':'high';
+  const riskLbl=d.composite<=2?'Low risk':d.composite<=5?'Moderate risk':'High risk';
+  const recs={
+    low:'Standard wound care. Follow up as scheduled.',
+    mod:'Intensify care. Vascular/podiatry referral. Weekly review.',
+    high:'URGENT: Multidisciplinary review. Consider early surgical intervention.'
+  };
+
+  const photoHtml=d.photo?
+    `<img class="wound-thumb" src="${d.photo}" alt="Wound photo">`:
+    `<div style="background:var(--surface3);border-radius:8px;height:80px;
+      display:flex;align-items:center;justify-content:center;margin-bottom:12px;
+      font-size:12px;color:var(--ink3)">No photo recorded</div>`;
+
+  const giHtml=d.gran!==null&&d.gran!==undefined?`
+    <div class="gi-display">
+      <div class="gi-title">Granulation index</div>
+      <div class="gi-pct">${d.gran}%</div>
+      <div class="gi-sub">Slough: ${d.slough||0}% · Eschar: ${d.eschar||0}%</div>
+      <div class="composition-bar" style="margin-top:10px">
+        <div class="comp-seg comp-gran" style="width:${d.gran||0}%"></div>
+        <div class="comp-seg comp-slough" style="width:${d.slough||0}%"></div>
+        <div class="comp-seg comp-eschar" style="width:${d.eschar||0}%"></div>
+      </div>
+      <div class="comp-legend" style="margin-top:4px">
+        <span><span class="comp-dot" style="background:#22c97a"></span>Granulation</span>
+        <span><span class="comp-dot" style="background:#f5a623"></span>Slough</span>
+        <span><span class="comp-dot" style="background:#f04d4d"></span>Eschar</span>
+      </div>
+    </div>`:'';
+
+  const scoreRows=[
+    {lbl:'GA%',         val:d.gaPct.toFixed(1)+'%', score:d.s_ga},
+    {lbl:'CXCL8/CXCL10',val:d.ratio.toFixed(1),     score:d.s_ratio},
+    {lbl:'VEGF',         val:d.vegf+' pg/mL',        score:d.s_vegf},
+    {lbl:'Saint Elian',  val:d.se+'/30',             score:d.s_se},
+  ];
+
+  const outcomeHtml=tp===12&&d.outcome!==null&&d.outcome!==undefined?`
+    <div class="param-row">
+      <span class="param-name">Objective outcome</span>
+      <span class="param-val" style="color:${d.outcome==0?'var(--green)':d.outcome==1?'var(--amber)':'var(--red)'}">
+        ${d.outcome==0?'Healed':d.outcome==1?'Non-healed':'Amputated'}
+      </span>
+    </div>`:'';
+
+  const notesHtml=d.notes?`
+    <div style="background:var(--surface2);border-radius:8px;padding:12px;
+      margin-top:14px;font-size:12px;color:var(--ink2);line-height:1.6;
+      border-left:3px solid var(--surface3)">
+      <div style="font-size:10px;color:var(--ink3);margin-bottom:6px;
+        letter-spacing:1px;text-transform:uppercase">Notes</div>
+      ${d.notes}
+    </div>`:'';
+
+  return `
+    ${photoHtml}
+    ${giHtml}
+    <div class="score-banner ${risk}">
+      <div class="sb-num">${d.composite}</div>
+      <div class="sb-right">
+        <div class="sb-label">Composite score / 8</div>
+        <div class="sb-risk">${riskLbl}</div>
+        <div style="font-size:10px;color:var(--ink2);margin-top:4px">${d.date}</div>
+      </div>
+    </div>
+    <div class="rec-box">${recs[risk]}</div>
+    <div class="form-section" style="padding:12px 14px">
+      ${scoreRows.map(r=>`
+        <div class="param-row">
+          <span class="param-name">${r.lbl}</span>
+          <span class="param-val">${r.val}</span>
+          <span class="param-score ps${r.score}">${r.score}</span>
+        </div>`).join('')}
+      ${outcomeHtml}
+    </div>
+    <div class="adj-section">
+      <div class="adj-title">Adjunct markers</div>
+      ${[
+        {n:'Serum albumin',   v:d.albumin?d.albumin.toFixed(1)+' g/dL':'—', f:d.albumin&&d.albumin<3.5},
+        {n:'RDW/Albumin',     v:d.rdwAlb?d.rdwAlb.toFixed(2):'—',           f:d.rdwAlb&&d.rdwAlb>4.5},
+        {n:'NLR',             v:d.nlr?d.nlr.toFixed(1):'—',                  f:d.nlr&&d.nlr>3},
+      ].map(r=>`<div class="adj-item">
+        <span class="adj-name">${r.n}</span>
+        <span class="adj-v ${r.f?'flag':''}">${r.v}</span>
+      </div>`).join('')}
+    </div>
+    ${notesHtml}`;
+}
+
+// ══════════════════════════════════════════════
+//  TRAJECTORY
+// ══════════════════════════════════════════════
+function renderTrajectory() {
+  destroyCharts();
+  const p=DB.load('pt_'+currentPatientId);
+  const done=[0,6,12].filter(t=>p.data&&p.data[t]);
+
+  if(done.length<2) {
+    document.getElementById('panel-traj').innerHTML=`
+      <div class="empty-state"><div class="e-icon">📈</div>
+        <p>Trajectory available after at least 2 timepoints.<br>
+        Add Week 6 data to see healing trends.</p></div>`;
+    return;
+  }
+
+  const labels=done.map(t=>t===0?'Baseline':'Week '+t);
+  const scores=done.map(t=>p.data[t].composite);
+  const gaPcts=done.map(t=>+p.data[t].gaPct.toFixed(1));
+  const ratios=done.map(t=>+p.data[t].ratio.toFixed(1));
+  const vegfs =done.map(t=>p.data[t].vegf);
+  const gis   =done.map(t=>p.data[t].gran!==null&&p.data[t].gran!==undefined?p.data[t].gran:null);
+  const rdwAlbs=done.map(t=>p.data[t].rdwAlb?+p.data[t].rdwAlb.toFixed(2):null);
+  const nlrs  =done.map(t=>p.data[t].nlr?+p.data[t].nlr.toFixed(1):null);
+
+  // Trajectory verdict
+  const first=p.data[done[0]],last=p.data[done[done.length-1]];
+  const delta=last.composite-first.composite;
+  let verdict,vClass;
+  if(delta<=-2)     {verdict='Healing trajectory: Score improving significantly. Good prognosis.';vClass='verdict-heal';}
+  else if(delta<=0) {verdict='Stable trajectory: Score unchanged. Continue current management and monitor closely.';vClass='verdict-watch';}
+  else if(delta<=2) {verdict='Worsening trajectory: Score increasing. Escalate wound care plan.';vClass='verdict-poor';}
+  else              {verdict='Rapid deterioration: Significant score increase. Urgent multidisciplinary review required.';vClass='verdict-poor';}
+
+  // GI trajectory verdict (if available)
+  const giFirst=done.map(t=>p.data[t].gran).find(v=>v!==null&&v!==undefined);
+  const giLast=[...done].reverse().map(t=>p.data[t].gran).find(v=>v!==null&&v!==undefined);
+  let giVerdictHtml='';
+  if(giFirst!==undefined&&giLast!==undefined&&giFirst!==giLast) {
+    const giDelta=giLast-giFirst;
+    const giColor=giDelta>0?'var(--green)':'var(--red)';
+    giVerdictHtml=`<div style="font-size:12px;color:${giColor};margin-top:8px">
+      GI%: ${giFirst}% → ${giLast}% (${giDelta>0?'+':''}${giDelta}% ${giDelta>0?'— granulation improving':'— granulation declining'})
+    </div>`;
+  }
+
+  // Chips
+  const chips=[];
+  if(done.length>=2) {
+    const d0=p.data[done[0]],dL=p.data[done[done.length-1]];
+    const addChip=(cond1,cond2,t1,t2)=>{
+      if(cond1)       chips.push({t:t1+' improving',c:'chip-improve'});
+      else if(cond2)  chips.push({t:t1+' worsening',c:'chip-worsen'});
+      else            chips.push({t:t1+' stable',c:'chip-stable'});
+    };
+    addChip(dL.gaPct<d0.gaPct-1, dL.gaPct>d0.gaPct+1, 'GA%');
+    addChip(dL.ratio<d0.ratio-2,  dL.ratio>d0.ratio+2,  'CXCL ratio');
+    addChip(dL.vegf>d0.vegf+30,   dL.vegf<d0.vegf-30,   'VEGF');
+    if(dL.gran!==null&&dL.gran!==undefined&&d0.gran!==null&&d0.gran!==undefined)
+      addChip(dL.gran>d0.gran+5, dL.gran<d0.gran-5, 'GI%');
+    if(dL.nlr!==null&&d0.nlr!==null)
+      addChip(dL.nlr<d0.nlr-0.5, dL.nlr>d0.nlr+0.5, 'NLR');
+  }
+
+  const hasGI=gis.some(v=>v!==null);
+  const hasAdj=rdwAlbs.some(v=>v!==null)||nlrs.some(v=>v!==null);
+
+  document.getElementById('panel-traj').innerHTML=`
+    <div class="traj-verdict ${vClass}">
+      <div class="verdict-title">${done.length>=3?'Final assessment':'Interim assessment'}</div>
+      ${verdict}
+      ${giVerdictHtml}
+    </div>
+    <div class="traj-summary">
+      <div style="font-size:13px;font-weight:600">Biomarker trends</div>
+      <div class="traj-chips">${chips.map(c=>`<span class="traj-chip ${c.c}">${c.t}</span>`).join('')}</div>
+    </div>
+    <div class="chart-card">
+      <div class="c-title">Composite risk score (0–8)</div>
+      <canvas id="ch-score" height="160"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="c-title">GA% — glycemic status</div>
+      <canvas id="ch-ga" height="160"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="c-title">CXCL8/CXCL10 ratio — infection status</div>
+      <canvas id="ch-ratio" height="160"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="c-title">VEGF (pg/mL) — angiogenesis</div>
+      <canvas id="ch-vegf" height="160"></canvas>
+    </div>
+    ${hasGI?`<div class="chart-card">
+      <div class="c-title">Granulation Index (%) — wound healing</div>
+      <canvas id="ch-gi" height="160"></canvas>
+    </div>`:''}
+    ${hasAdj?`<div class="chart-card" style="margin-bottom:32px">
+      <div class="c-title">Adjunct markers — systemic inflammation</div>
+      <canvas id="ch-adj" height="160"></canvas>
+    </div>`:''}`;
+
+  requestAnimationFrame(()=>{
+    Chart.defaults.color='#8fa8d0';
+    Chart.defaults.borderColor='#1e3055';
+
+    const mkChart=(id,label,data,color,unit='',yMin=null)=>{
+      const cfg={
+        type:'line',
+        data:{labels,datasets:[{
+          label,data,borderColor:color,
+          backgroundColor:color+'22',fill:true,tension:0.4,
+          pointRadius:6,pointHoverRadius:8,
+          pointBackgroundColor:color,borderWidth:2
+        }]},
+        options:{responsive:true,
+          plugins:{legend:{display:false},
+            tooltip:{callbacks:{label:ctx=>' '+ctx.parsed.y+unit}}},
+          scales:{
+            x:{ticks:{color:'#8fa8d0',font:{size:11}},grid:{color:'#1e3055'}},
+            y:{ticks:{color:'#8fa8d0',font:{size:11}},grid:{color:'#1e3055'},
+               min:yMin!==null?yMin:undefined}
+          }}
+      };
+      return new Chart(document.getElementById(id),cfg);
+    };
+
+    charts.score=mkChart('ch-score','Score',scores,'#f04d4d','/8',0);
+    charts.ga   =mkChart('ch-ga',   'GA%',  gaPcts, '#f5a623','%');
+    charts.ratio=mkChart('ch-ratio','Ratio',ratios, '#4a9eff','');
+    charts.vegf =mkChart('ch-vegf', 'VEGF', vegfs,  '#22c97a',' pg/mL',0);
+
+    if(hasGI) {
+      charts.gi=mkChart('ch-gi','GI%',gis,'#9b59b6','%',0);
+    }
+
+    if(hasAdj) {
+      const adjData={labels,datasets:[]};
+      if(rdwAlbs.some(v=>v!==null))
+        adjData.datasets.push({label:'RDW/Albumin',data:rdwAlbs,
+          borderColor:'#e67e22',backgroundColor:'#e67e2222',fill:false,
+          tension:0.4,pointRadius:5,borderWidth:2});
+      if(nlrs.some(v=>v!==null))
+        adjData.datasets.push({label:'NLR',data:nlrs,
+          borderColor:'#e74c3c',backgroundColor:'#e74c3c22',fill:false,
+          tension:0.4,pointRadius:5,borderWidth:2,borderDash:[5,5]});
+      charts.adj=new Chart(document.getElementById('ch-adj'),{
+        type:'line',data:adjData,
+        options:{responsive:true,
+          plugins:{legend:{display:true,labels:{color:'#8fa8d0',font:{size:11}}}},
+          scales:{
+            x:{ticks:{color:'#8fa8d0',font:{size:11}},grid:{color:'#1e3055'}},
+            y:{ticks:{color:'#8fa8d0',font:{size:11}},grid:{color:'#1e3055'}}
+          }}
+      });
+    }
+  });
+}
+
+// ══════════════════════════════════════════════
+//  CSV EXPORT
+// ══════════════════════════════════════════════
+function exportPatientCSV() {
+  const p=DB.load('pt_'+currentPatientId);
+  if(!p){toast('No patient data');return;}
+  const header='patient_id,name,timepoint,date,ga_pct,cxcl8_pg,cxcl10_pg,vegf_pg,'+
+    'saint_elian,ratio,gran_pct,slough_pct,eschar_pct,albumin,rdw,nlr,rdw_alb,composite,outcome,notes';
+  const rows=[];
+  [0,6,12].forEach(tp=>{
+    const d=p.data&&p.data[tp];
+    if(!d) return;
+    rows.push([p.id,p.name||'',tp,d.date,
+      d.gaPct?d.gaPct.toFixed(2):'',d.cxcl8||'',d.cxcl10||'',d.vegf||'',
+      d.se||'',d.ratio?d.ratio.toFixed(2):'',
+      d.gran!==null&&d.gran!==undefined?d.gran:'',
+      d.slough!==null&&d.slough!==undefined?d.slough:'',
+      d.eschar!==null&&d.eschar!==undefined?d.eschar:'',
+      d.albumin||'',d.rdw||'',
+      d.nlr?d.nlr.toFixed(2):'',
+      d.rdwAlb?d.rdwAlb.toFixed(2):'',
+      d.composite,
+      d.outcome!==null&&d.outcome!==undefined?d.outcome:'',
+      (d.notes||'').replace(/,/g,' ')
+    ].join(','));
+  });
+  const csv=header+'\n'+rows.join('\n');
+  downloadText(csv,`${p.id}_data.csv`);
+  toast('CSV downloaded');
+}
+
+function exportAllCSV() {
+  const patients=DB.all();
+  if(!patients.length){toast('No data to export');return;}
+  const header='patient_id,name,age,sex,dm,enrolled,timepoint,date,ga_pct,cxcl8_pg,'+
+    'cxcl10_pg,vegf_pg,saint_elian,ratio,gran_pct,slough_pct,eschar_pct,albumin,'+
+    'rdw,nlr,rdw_alb,composite,outcome,notes';
+  const rows=[];
+  patients.forEach(p=>{
+    [0,6,12].forEach(tp=>{
+      const d=p.data&&p.data[tp];
+      if(!d) return;
+      rows.push([p.id,p.name||'',p.age||'',p.sex||'',p.dm||'',p.enrolled||'',
+        tp,d.date,
+        d.gaPct?d.gaPct.toFixed(2):'',d.cxcl8||'',d.cxcl10||'',d.vegf||'',
+        d.se||'',d.ratio?d.ratio.toFixed(2):'',
+        d.gran!==null&&d.gran!==undefined?d.gran:'',
+        d.slough!==null&&d.slough!==undefined?d.slough:'',
+        d.eschar!==null&&d.eschar!==undefined?d.eschar:'',
+        d.albumin||'',d.rdw||'',
+        d.nlr?d.nlr.toFixed(2):'',
+        d.rdwAlb?d.rdwAlb.toFixed(2):'',
+        d.composite,
+        d.outcome!==null&&d.outcome!==undefined?d.outcome:'',
+        (d.notes||'').replace(/,/g,' ')
+      ].join(','));
+    });
+  });
+  const csv=header+'\n'+rows.join('\n');
+  downloadText(csv,'PaadhamCare_AllPatients.csv');
+  toast('All data exported');
+}
+
+function downloadText(text,filename) {
+  const blob=new Blob([text],{type:'text/csv'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url; a.download=filename; a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ══════════════════════════════════════════════
+//  SETTINGS
+// ══════════════════════════════════════════════
+function saveModelPath() {
+  const v=document.getElementById('model-path-input').value.trim();
+  DB.save('model_path',v);
+  document.getElementById('model-status').textContent=
+    v?'Model path saved — activate imaging in entry screen':'No model loaded';
+  document.getElementById('model-status').style.color=v?'var(--green)':'var(--amber)';
+  toast('Model path saved');
+}
+
+function saveStudyInfo() {
+  DB.save('site_name',document.getElementById('site-name').value.trim());
+  DB.save('investigator',document.getElementById('investigator-name').value.trim());
+  toast('Study info saved');
+}
+
+function clearAllData() {
+  if(!confirm('Delete ALL patient data? This cannot be undone.')) return;
+  const ids=DB.load('patient_ids',[]);
+  ids.forEach(id=>DB.del('pt_'+id));
+  DB.del('patient_ids');
+  renderHome();
+  goScreen('screen-home');
+  toast('All data cleared');
+}
+
+function loadSettings() {
+  const site=DB.load('site_name','');
+  const inv=DB.load('investigator','');
+  const mp=DB.load('model_path','');
+  if(site) document.getElementById('site-name').value=site;
+  if(inv)  document.getElementById('investigator-name').value=inv;
+  if(mp)   document.getElementById('model-path-input').value=mp;
+  document.getElementById('model-status').textContent=
+    mp?'Model path saved — activate in entry screen':'No model loaded — manual GI% entry active';
+  document.getElementById('model-status').style.color=mp?'var(--green)':'var(--amber)';
+}
+
+// ══════════════════════════════════════════════
+//  BOOT
+// ══════════════════════════════════════════════
+document.getElementById('np-date').value=new Date().toISOString().split('T')[0];
+loadSettings();
+renderHome();
+initPin();
+</script>
+</body>
+</html>
