@@ -1,0 +1,111 @@
+"""PaadhamCare wound-analysis service (FastAPI + ONNX Runtime).
+
+POST /analyse   multipart field `image`, header X-API-Key
+GET  /health
+
+Stage 1: wound boundary (1 channel, sigmoid)
+Stage 2: tissue classes (4 channels, softmax): 0 background, 1 granulation, 2 slough, 3 eschar
+Class order and preprocessing MUST be confirmed with scripts/convert_to_onnx.py.
+"""
+import base64
+import hmac
+import io
+import os
+
+import numpy as np
+import onnxruntime as ort
+from fastapi import FastAPI, File, Header, HTTPException, UploadFile
+from PIL import Image
+
+SIZE = 224
+MODEL_DIR = os.environ.get("MODEL_DIR", os.path.join(os.path.dirname(__file__), "models"))
+API_KEY = os.environ.get("INFERENCE_API_KEY", "")
+PREPROCESS = os.environ.get("PREPROCESS", "unit")  # 'unit' = x/255, 'mnv2' = x/127.5 - 1
+MODEL_VERSION = os.environ.get("MODEL_VERSION", "unversioned")
+MIN_WOUND_PX = 200
+MAX_BYTES = 8 * 1024 * 1024
+
+app = FastAPI(title="PaadhamCare inference")
+_s1 = _s2 = None
+
+
+def _load():
+    global _s1, _s2
+    if _s1 is None:
+        opts = ort.SessionOptions()
+        _s1 = ort.InferenceSession(os.path.join(MODEL_DIR, "stage1.onnx"), opts, providers=["CPUExecutionProvider"])
+        _s2 = ort.InferenceSession(os.path.join(MODEL_DIR, "stage2.onnx"), opts, providers=["CPUExecutionProvider"])
+    return _s1, _s2
+
+
+def _prep(img: Image.Image) -> np.ndarray:
+    a = np.asarray(img.resize((SIZE, SIZE), Image.BILINEAR), dtype=np.float32)
+    a = a / 255.0 if PREPROCESS == "unit" else a / 127.5 - 1.0
+    return a[None]
+
+
+def _run(sess, x):
+    return sess.run(None, {sess.get_inputs()[0].name: x})[0][0]
+
+
+@app.get("/health")
+def health():
+    ok = os.path.exists(os.path.join(MODEL_DIR, "stage1.onnx")) and os.path.exists(os.path.join(MODEL_DIR, "stage2.onnx"))
+    return {"ok": ok, "model_version": MODEL_VERSION, "preprocess": PREPROCESS}
+
+
+@app.post("/analyse")
+async def analyse(image: UploadFile = File(...), x_api_key: str = Header(default="")):
+    if not API_KEY or not hmac.compare_digest(x_api_key.encode(), API_KEY.encode()):
+        raise HTTPException(401, "unauthorised")
+    raw = await image.read()
+    if len(raw) > MAX_BYTES:
+        raise HTTPException(413, "image too large")
+    try:
+        img = Image.open(io.BytesIO(raw)).convert("RGB")
+    except Exception:
+        raise HTTPException(400, "unreadable image")
+
+    try:
+        s1, s2 = _load()
+    except Exception:
+        raise HTTPException(503, "models not available")
+    x = _prep(img)
+    p1 = _run(s1, x)[..., 0]                      # (224,224) probability
+    mask = p1 > 0.5
+    n = int(mask.sum())
+    if n < MIN_WOUND_PX:
+        return {"status": "no_wound_detected", "model_version": MODEL_VERSION}
+
+    p2 = _run(s2, x)                              # (224,224,4)
+    cls = p2.argmax(-1)
+    wound_cls = cls[mask]
+    wound_cls = wound_cls[wound_cls > 0]
+    if wound_cls.size == 0:
+        return {"status": "no_wound_detected", "model_version": MODEL_VERSION}
+    counts = np.bincount(wound_cls, minlength=4)[1:4].astype(float)
+    pct = counts / counts.sum() * 100
+
+    # overlay: green granulation, yellow slough, black eschar, blended
+    base = np.asarray(img.resize((SIZE * 3, SIZE * 3)), dtype=np.float32)
+    big_mask = np.kron(mask, np.ones((3, 3), bool))
+    big_cls = np.kron(cls, np.ones((3, 3), int))
+    colours = {1: (40, 200, 90), 2: (240, 210, 40), 3: (20, 20, 20)}
+    out = base.copy()
+    for c, col in colours.items():
+        m = big_mask & (big_cls == c)
+        out[m] = 0.45 * base[m] + 0.55 * np.array(col)
+    buf = io.BytesIO()
+    Image.fromarray(out.astype(np.uint8)).save(buf, "JPEG", quality=85)
+
+    return {
+        "status": "ok",
+        "gi": round(float(pct[0]), 1),
+        "slough": round(float(pct[1]), 1),
+        "eschar": round(float(pct[2]), 1),
+        "boundary_confidence": round(float(p1[mask].mean()), 3),
+        "tissue_confidence": round(float(p2.max(-1)[mask].mean()), 3),
+        "wound_area_pct": round(n / (SIZE * SIZE) * 100, 1),
+        "overlay_jpeg_base64": base64.b64encode(buf.getvalue()).decode(),
+        "model_version": MODEL_VERSION,
+    }
