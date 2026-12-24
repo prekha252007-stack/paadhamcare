@@ -9,16 +9,16 @@ export type TrajRow = {
 };
 
 const SINGLE: [keyof TrajRow, string, string][] = [
-  ['nlr', 'NLR', '#f85149'],
-  ['hscrp', 'hsCRP (mg/L)', '#d29922'],
-  ['hba1c', 'HbA1c (%)', '#a371f7'],
-  ['pdgf', 'Wound-fluid PDGF', '#3fb950'],
-  ['saint_elian', 'Saint Elian score', '#2f81f7'],
-  ['area', 'Wound area (cm²)', '#ff7b72'],
+  ['nlr', 'NLR', '#A33A4A'],
+  ['hscrp', 'hsCRP (mg/L)', '#A8741A'],
+  ['hba1c', 'HbA1c (%)', '#6B4FA0'],
+  ['pdgf', 'Wound-fluid PDGF', '#1E7F74'],
+  ['saint_elian', 'Saint Elian score', '#2B4C9B'],
+  ['area', 'Wound area (cm²)', '#3D5A6C'],
 ];
 
-const axis = { stroke: '#8b949e' };
-const tip = { contentStyle: { background: '#161b22', border: '1px solid #30363d' } };
+const axis = { stroke: '#5F6B72' };
+const tip = { contentStyle: { background: '#FDFDFB', border: '1px solid #D8DCD5', color: '#16222B' } };
 
 export default function TrajectoryCharts({ rows }: { rows: TrajRow[] }) {
   if (rows.length < 2) return <p className="mute">Trajectory appears after a second timepoint is saved.</p>;
@@ -30,7 +30,7 @@ export default function TrajectoryCharts({ rows }: { rows: TrajRow[] }) {
           <div style={{ height: 180 }}>
             <ResponsiveContainer>
               <LineChart data={rows}>
-                <CartesianGrid stroke="#30363d" />
+                <CartesianGrid stroke="#E3E6E0" />
                 <XAxis dataKey="label" {...axis} />
                 <YAxis {...axis} domain={['auto', 'auto']} />
                 <Tooltip {...tip} />
@@ -45,14 +45,14 @@ export default function TrajectoryCharts({ rows }: { rows: TrajRow[] }) {
         <div style={{ height: 220 }}>
           <ResponsiveContainer>
             <LineChart data={rows}>
-              <CartesianGrid stroke="#30363d" />
+              <CartesianGrid stroke="#E3E6E0" />
               <XAxis dataKey="label" {...axis} />
               <YAxis {...axis} domain={[0, 100]} />
               <Tooltip {...tip} />
               <Legend />
-              <Line type="monotone" name="Granulation" dataKey="gi" stroke="#3fb950" strokeWidth={2} dot connectNulls />
-              <Line type="monotone" name="Slough" dataKey="slough" stroke="#d29922" strokeWidth={2} dot connectNulls />
-              <Line type="monotone" name="Eschar" dataKey="eschar" stroke="#8b949e" strokeWidth={2} dot connectNulls />
+              <Line type="monotone" name="Granulation" dataKey="gi" stroke="#3E8E5A" strokeWidth={2} dot connectNulls />
+              <Line type="monotone" name="Slough" dataKey="slough" stroke="#C9A227" strokeWidth={2} dot connectNulls />
+              <Line type="monotone" name="Eschar" dataKey="eschar" stroke="#4A4F52" strokeWidth={2} dot connectNulls />
             </LineChart>
           </ResponsiveContainer>
         </div>

@@ -37,11 +37,15 @@ create table if not exists public.outcomes (
 
 alter table public.outcomes enable row level security;
 
+drop policy if exists outcomes_select on public.outcomes;
 create policy outcomes_select on public.outcomes for select
   using (exists (select 1 from public.patients p where p.id = outcomes.patient_id));
+drop policy if exists outcomes_insert on public.outcomes;
 create policy outcomes_insert on public.outcomes for insert
   with check (exists (select 1 from public.patients p where p.id = outcomes.patient_id));
+drop policy if exists outcomes_update on public.outcomes;
 create policy outcomes_update on public.outcomes for update
   using (exists (select 1 from public.patients p where p.id = outcomes.patient_id))
   with check (exists (select 1 from public.patients p where p.id = outcomes.patient_id));
+drop policy if exists outcomes_delete on public.outcomes;
 create policy outcomes_delete on public.outcomes for delete using (public.is_admin());
