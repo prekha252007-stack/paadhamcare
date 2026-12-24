@@ -17,6 +17,8 @@ export async function POST(req: Request) {
 
   const fwd = new FormData();
   fwd.append('image', image, 'wound.jpg');
+  const mask = form?.get('mask');
+  if (mask instanceof Blob) fwd.append('mask', mask, 'mask.png');
   try {
     const r = await fetch(`${url.replace(/\/$/, '')}/analyse`, {
       method: 'POST', headers: { 'X-API-Key': key }, body: fwd, signal: AbortSignal.timeout(50_000),

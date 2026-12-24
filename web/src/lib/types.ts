@@ -49,6 +49,7 @@ export interface Assessment {
   tissue_reviewed: boolean;
   notes: string | null;
   photo_path: string | null;
+  mask_path: string | null;
   overlay_path: string | null;
 }
 

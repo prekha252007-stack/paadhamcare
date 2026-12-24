@@ -2,11 +2,12 @@
 import { useState } from 'react';
 import { supabaseBrowser } from '@/lib/supabase/client';
 import { downscale } from '@/lib/image';
+import WoundEditor from './WoundEditor';
 
 interface Analysis {
   status: string; gi?: number; slough?: number; eschar?: number;
   boundary_confidence?: number; tissue_confidence?: number;
-  overlay_jpeg_base64?: string; model_version?: string;
+  overlay_jpeg_base64?: string; boundary_png_base64?: string; model_version?: string;
 }
 
 const num = (v: string) => (v.trim() === '' ? null : Number(v));
@@ -20,12 +21,15 @@ export default function EntryForm({ patientId, siteId, timepoint }: { patientId:
   const [reviewed, setReviewed] = useState(false);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [maskBlob, setMaskBlob] = useState<Blob | null>(null);
+  const [edited, setEdited] = useState(false);   // outline changed by clinician at any point
+  const [dirty, setDirty] = useState(false);     // outline changed since last recalculation
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
 
   async function pick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    setMsg(''); setAi(null); setReviewed(false);
+    setMsg(''); setAi(null); setReviewed(false); setMaskBlob(null); setEdited(false); setDirty(false);
     try {
       const blob = await downscale(file);
       setPhoto(blob);
@@ -38,10 +42,29 @@ export default function EntryForm({ patientId, siteId, timepoint }: { patientId:
       if (!r.ok) throw new Error(j.error ?? 'analysis failed');
       setAi(j);
       if (j.status === 'ok') setTissue({ gi: String(j.gi), slough: String(j.slough), eschar: String(j.eschar) });
-      else setMsg('No wound detected. Enter tissue values manually or retake the photo.');
+      else setMsg('The model did not find the wound. Paint the outline below, then press Recalculate tissue.');
     } catch (err) {
       setMsg(`${(err as Error).message}. You can still enter tissue values manually.`);
     } finally { setBusy(false); }
+  }
+
+  async function recalc() {
+    if (!photo || !maskBlob) return;
+    setBusy(true); setMsg('');
+    try {
+      const fd = new FormData();
+      fd.append('image', photo, 'wound.jpg');
+      fd.append('mask', maskBlob, 'mask.png');
+      const r = await fetch('/api/analyse', { method: 'POST', body: fd });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error ?? 'analysis failed');
+      // keep our own outline; only take tissue numbers and overlay
+      setAi({ ...j, boundary_png_base64: ai?.boundary_png_base64 });
+      setDirty(false); setReviewed(false);
+      if (j.status === 'ok') setTissue({ gi: String(j.gi), slough: String(j.slough), eschar: String(j.eschar) });
+      else setMsg('Outline too small. Paint over the wound area.');
+    } catch (err) { setMsg((err as Error).message); }
+    finally { setBusy(false); }
   }
 
   async function save(e: React.FormEvent) {
@@ -54,12 +77,14 @@ export default function EntryForm({ patientId, siteId, timepoint }: { patientId:
       if (Math.abs(t.gi + t.slough + t.eschar - 100) > 1) return setMsg('Tissue percentages must add up to 100.');
       if (!reviewed) return setMsg('Tick the box to confirm you reviewed the tissue values.');
     }
+    if (dirty) return setMsg('You changed the outline. Press Recalculate tissue before saving.');
     setBusy(true);
     const sb = supabaseBrowser();
     const { data: { user } } = await sb.auth.getUser();
     const base = `${siteId}/${patientId}/tp${timepoint}`;
     let photo_path: string | null = null;
     let overlay_path: string | null = null;
+    let mask_path: string | null = null;
     if (photo) {
       const up = await sb.storage.from('wound-images').upload(`${base}-original.jpg`, photo, { contentType: 'image/jpeg', upsert: true });
       if (up.error) { setBusy(false); return setMsg('Photo upload failed: ' + up.error.message); }
@@ -70,6 +95,10 @@ export default function EntryForm({ patientId, siteId, timepoint }: { patientId:
       const up = await sb.storage.from('wound-images').upload(`${base}-overlay.jpg`, new Blob([bytes], { type: 'image/jpeg' }), { contentType: 'image/jpeg', upsert: true });
       if (!up.error) overlay_path = `${base}-overlay.jpg`;
     }
+    if (maskBlob && photo && (edited || ai?.status === 'ok')) {
+      const up = await sb.storage.from('wound-images').upload(`${base}-mask.png`, maskBlob, { contentType: 'image/png', upsert: true });
+      if (!up.error) mask_path = `${base}-mask.png`;
+    }
     const cnn = ai?.status === 'ok';
     const { error } = await sb.from('assessments').insert({
       patient_id: patientId, timepoint,
@@ -78,10 +107,10 @@ export default function EntryForm({ patientId, siteId, timepoint }: { patientId:
       rdw: num(f.rdw ?? ''), neutrophil: num(f.neutrophil ?? ''), lymphocyte: num(f.lymphocyte ?? ''),
       gi_pct: t.gi, slough_pct: t.slough, eschar_pct: t.eschar,
       ai_gi_pct: cnn ? ai!.gi : null, ai_slough_pct: cnn ? ai!.slough : null, ai_eschar_pct: cnn ? ai!.eschar : null,
-      analysis_method: anyTissue ? (cnn ? 'cnn' : 'manual') : null,
+      analysis_method: anyTissue ? (cnn ? (edited ? 'cnn+outline' : 'cnn') : 'manual') : null,
       model_version: cnn ? ai!.model_version : null,
       tissue_reviewed: anyTissue ? reviewed : false,
-      notes: f.notes || null, photo_path, overlay_path, created_by: user?.id,
+      notes: f.notes || null, photo_path, overlay_path, mask_path, created_by: user?.id,
     });
     setBusy(false);
     if (error) return setMsg(error.code === '23505' ? 'This timepoint is already recorded.' : 'Could not save: ' + error.message);
@@ -112,11 +141,21 @@ export default function EntryForm({ patientId, siteId, timepoint }: { patientId:
         <h2>Wound photo</h2>
         <input type="file" accept="image/*" capture="environment" onChange={pick} />
         {busy && <p className="mute">Analysing…</p>}
-        {preview && <img className="w" src={preview} alt="Wound" style={{ marginTop: 8 }} />}
+        {preview && !ai && <img className="w" src={preview} alt="Wound" style={{ marginTop: 8 }} />}
+        {preview && ai && (
+          <div style={{ marginTop: 8 }}>
+            <WoundEditor
+              imageUrl={preview}
+              initialMaskB64={ai.boundary_png_base64 ?? null}
+              onMaskChange={(b, userEdited) => { setMaskBlob(b); if (userEdited) { setEdited(true); setDirty(true); } }}
+            />
+            <button type="button" disabled={busy || !maskBlob} onClick={recalc} style={{ marginTop: 8 }}>Recalculate tissue</button>
+          </div>
+        )}
         {ai?.overlay_jpeg_base64 && (
           <>
             <img className="w" src={`data:image/jpeg;base64,${ai.overlay_jpeg_base64}`} alt="CNN overlay" style={{ marginTop: 8 }} />
-            <p className="mute">CNN overlay (green granulation, yellow slough, dark eschar). Boundary confidence {ai.boundary_confidence}, tissue confidence {ai.tissue_confidence}. This is a suggestion; check it against the wound.</p>
+            <p className="mute">Tissue map (green granulation, yellow slough, dark eschar) inside the red outline. Tissue confidence {ai.tissue_confidence}. This is a suggestion; check it against the wound.</p>
           </>
         )}
         <div className="grid">

@@ -54,8 +54,18 @@ def health():
     return {"ok": ok, "model_version": MODEL_VERSION, "preprocess": PREPROCESS}
 
 
+def _png_b64(arr_bool: np.ndarray) -> str:
+    buf = io.BytesIO()
+    Image.fromarray((arr_bool * 255).astype(np.uint8), "L").save(buf, "PNG")
+    return base64.b64encode(buf.getvalue()).decode()
+
+
 @app.post("/analyse")
-async def analyse(image: UploadFile = File(...), x_api_key: str = Header(default="")):
+async def analyse(
+    image: UploadFile = File(...),
+    mask: UploadFile | None = File(default=None),   # optional clinician outline (white = wound)
+    x_api_key: str = Header(default=""),
+):
     if not API_KEY or not hmac.compare_digest(x_api_key.encode(), API_KEY.encode()):
         raise HTTPException(401, "unauthorised")
     raw = await image.read()
@@ -71,24 +81,38 @@ async def analyse(image: UploadFile = File(...), x_api_key: str = Header(default
     except Exception:
         raise HTTPException(503, "models not available")
     x = _prep(img)
-    p1 = _run(s1, x)[..., 0]                      # (224,224) probability
-    mask = p1 > 0.5
-    n = int(mask.sum())
+
+    if mask is not None:
+        try:
+            m_img = Image.open(io.BytesIO(await mask.read())).convert("L").resize((SIZE, SIZE), Image.NEAREST)
+        except Exception:
+            raise HTTPException(400, "unreadable mask")
+        wound = np.asarray(m_img) > 127
+        p1 = None
+        source = "clinician_outline"
+    else:
+        p1 = _run(s1, x)[..., 0]                  # (224,224) probability
+        wound = p1 > 0.5
+        source = "cnn"
+    n = int(wound.sum())
+    boundary = _png_b64(wound)
     if n < MIN_WOUND_PX:
-        return {"status": "no_wound_detected", "model_version": MODEL_VERSION}
+        return {"status": "no_wound_detected", "boundary_png_base64": boundary,
+                "boundary_source": source, "model_version": MODEL_VERSION}
 
     p2 = _run(s2, x)                              # (224,224,4)
     cls = p2.argmax(-1)
-    wound_cls = cls[mask]
+    wound_cls = cls[wound]
     wound_cls = wound_cls[wound_cls > 0]
     if wound_cls.size == 0:
-        return {"status": "no_wound_detected", "model_version": MODEL_VERSION}
+        return {"status": "no_wound_detected", "boundary_png_base64": boundary,
+                "boundary_source": source, "model_version": MODEL_VERSION}
     counts = np.bincount(wound_cls, minlength=4)[1:4].astype(float)
     pct = counts / counts.sum() * 100
 
     # overlay: green granulation, yellow slough, black eschar, blended
     base = np.asarray(img.resize((SIZE * 3, SIZE * 3)), dtype=np.float32)
-    big_mask = np.kron(mask, np.ones((3, 3), bool))
+    big_mask = np.kron(wound, np.ones((3, 3), bool))
     big_cls = np.kron(cls, np.ones((3, 3), int))
     colours = {1: (40, 200, 90), 2: (240, 210, 40), 3: (20, 20, 20)}
     out = base.copy()
@@ -100,12 +124,14 @@ async def analyse(image: UploadFile = File(...), x_api_key: str = Header(default
 
     return {
         "status": "ok",
+        "boundary_source": source,
         "gi": round(float(pct[0]), 1),
         "slough": round(float(pct[1]), 1),
         "eschar": round(float(pct[2]), 1),
-        "boundary_confidence": round(float(p1[mask].mean()), 3),
-        "tissue_confidence": round(float(p2.max(-1)[mask].mean()), 3),
+        "boundary_confidence": round(float(p1[wound].mean()), 3) if p1 is not None else None,
+        "tissue_confidence": round(float(p2.max(-1)[wound].mean()), 3),
         "wound_area_pct": round(n / (SIZE * SIZE) * 100, 1),
+        "boundary_png_base64": boundary,
         "overlay_jpeg_base64": base64.b64encode(buf.getvalue()).decode(),
         "model_version": MODEL_VERSION,
     }
