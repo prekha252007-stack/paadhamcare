@@ -11,6 +11,7 @@ import base64
 import hmac
 import io
 import os
+import threading
 
 import numpy as np
 import onnxruntime as ort
@@ -27,6 +28,7 @@ MAX_BYTES = 8 * 1024 * 1024
 
 app = FastAPI(title="PaadhamCare inference")
 _s1 = _s2 = None
+_lock = threading.Lock()
 
 
 def _fetch_models():
@@ -43,12 +45,27 @@ def _fetch_models():
 
 def _load():
     global _s1, _s2
-    if _s1 is None:
-        _fetch_models()
-        opts = ort.SessionOptions()
-        _s1 = ort.InferenceSession(os.path.join(MODEL_DIR, "stage1.onnx"), opts, providers=["CPUExecutionProvider"])
-        _s2 = ort.InferenceSession(os.path.join(MODEL_DIR, "stage2.onnx"), opts, providers=["CPUExecutionProvider"])
+    with _lock:
+        if _s1 is None:
+            _fetch_models()
+            opts = ort.SessionOptions()
+            s1 = ort.InferenceSession(os.path.join(MODEL_DIR, "stage1.onnx"), opts, providers=["CPUExecutionProvider"])
+            _s2 = ort.InferenceSession(os.path.join(MODEL_DIR, "stage2.onnx"), opts, providers=["CPUExecutionProvider"])
+            _s1 = s1
     return _s1, _s2
+
+
+def _warm():
+    try:
+        _load()
+    except Exception as e:  # keep serving; /analyse will report the real error
+        print("model preload failed:", e, flush=True)
+
+
+@app.on_event("startup")
+def _startup():
+    # download and load models in the background so the first photo is not slow
+    threading.Thread(target=_warm, daemon=True).start()
 
 
 def _prep(img: Image.Image) -> np.ndarray:
@@ -64,7 +81,7 @@ def _run(sess, x):
 @app.get("/health")
 def health():
     ok = os.path.exists(os.path.join(MODEL_DIR, "stage1.onnx")) and os.path.exists(os.path.join(MODEL_DIR, "stage2.onnx"))
-    return {"ok": ok, "model_version": MODEL_VERSION, "preprocess": PREPROCESS}
+    return {"ok": ok, "loaded": _s1 is not None and _s2 is not None, "model_version": MODEL_VERSION, "preprocess": PREPROCESS}
 
 
 def _png_b64(arr_bool: np.ndarray) -> str:
