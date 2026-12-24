@@ -23,8 +23,8 @@ export default function Login() {
 
   return (
     <div className="wrap" style={{ maxWidth: 420 }}>
-      <h1>PaadhamCare</h1>
-      <p className="mute">Padham Paadhukappom Thittam · DFU risk stratification</p>
+      <h1 style={{ fontSize: 40, marginTop: 56 }}>PaadhamCare</h1>
+      <p className="mute" style={{ fontSize: 15, maxWidth: 360 }}>Diabetic foot ulcer healing study. Wound tissue analysis and biomarker follow-up for Padham Paadhukappom Thittam.</p>
       <form className="card" onSubmit={submit}>
         <label>Email</label>
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" />
