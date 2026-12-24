@@ -29,9 +29,22 @@ app = FastAPI(title="PaadhamCare inference")
 _s1 = _s2 = None
 
 
+def _fetch_models():
+    """Download stage1/stage2 ONNX from a private Hugging Face repo if not already on disk."""
+    repo = os.environ.get("HF_REPO")
+    if not repo:
+        return
+    from huggingface_hub import hf_hub_download
+    os.makedirs(MODEL_DIR, exist_ok=True)
+    for f in ("stage1.onnx", "stage2.onnx"):
+        if not os.path.exists(os.path.join(MODEL_DIR, f)):
+            hf_hub_download(repo_id=repo, filename=f, local_dir=MODEL_DIR, token=os.environ.get("HF_TOKEN"))
+
+
 def _load():
     global _s1, _s2
     if _s1 is None:
+        _fetch_models()
         opts = ort.SessionOptions()
         _s1 = ort.InferenceSession(os.path.join(MODEL_DIR, "stage1.onnx"), opts, providers=["CPUExecutionProvider"])
         _s2 = ort.InferenceSession(os.path.join(MODEL_DIR, "stage2.onnx"), opts, providers=["CPUExecutionProvider"])
