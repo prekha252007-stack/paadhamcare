@@ -189,7 +189,7 @@ export default function EntryForm({ patientId, siteId, timepoint }: { patientId:
       <div className="card">
         <h2>Wound photo, outline and tissue</h2>
         <p className="mute">Photograph with a ruler or scale sticker beside the wound, camera held parallel to the wound at a consistent distance.</p>
-        <input type="file" accept="image/*" capture="environment" onChange={pick} />
+        <input type="file" accept="image/*" onChange={pick} />
         {busy && <p className="mute">Working…</p>}
         {preview && !ai && <img className="w" src={preview} alt="Wound" style={{ marginTop: 8 }} />}
         {preview && ai && (
