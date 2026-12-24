@@ -1,19 +1,29 @@
-// ALL clinical thresholds live here. Every value below is a PLACEHOLDER that must be
-// validated by the study team before clinical use. Bump `version` whenever changed.
+// Study configuration for ICMR STS2025-14536 (protocol sections 21.2-21.4).
+//
+// LBRS meaningful-change thresholds are deliberately EMPTY: the protocol says they must be
+// justified per marker (analytical precision + within-person biological variation) before any
+// categorical scoring. Until a marker has a threshold, its LBRS score is reported as
+// "unavailable" and only the % change is shown.
+//
+// To set a threshold, either give thresholdPct directly, or give cvaPct and cviPct and the
+// Reference Change Value is used:  RCV = 1.96 * sqrt(2) * sqrt(CVa^2 + CVi^2)   (in %).
+
+export interface MarkerCfg {
+  thresholdPct: number | null;
+  cvaPct: number | null; // analytical CV (%)
+  cviPct: number | null; // within-person biological CV (%)
+}
+
 export const CONFIG = {
-  version: 'draft-1',
-  // Trend rules: pct = relative change threshold (%), abs = absolute change threshold.
-  trend: {
-    ratio: { kind: 'pct', threshold: 15, lowerIsBetter: true },
-    vegf: { kind: 'pct', threshold: 15, lowerIsBetter: false },
-    ga: { kind: 'pct', threshold: 10, lowerIsBetter: true },
-    saintElian: { kind: 'abs', threshold: 2, lowerIsBetter: true },
-    gi: { kind: 'abs', threshold: 10, lowerIsBetter: false }, // shown, not scored
+  version: 'protocol-STS2025-14536-draft',
+  lbrs: {
+    nlr: { thresholdPct: null, cvaPct: null, cviPct: null } as MarkerCfg,
+    hscrp: { thresholdPct: null, cvaPct: null, cviPct: null } as MarkerCfg,
+    hba1c: { thresholdPct: null, cvaPct: null, cviPct: null } as MarkerCfg,
   },
-  ratio: { balancedBelow: 1, moderateBelow: 2 },
-  ga: { controlledBelow: 16, suboptimalBelow: 20 },
-  gi: { adequateAtLeast: 70, moderateAtLeast: 40 },
-  saintElian: { gradeI: [10, 15], gradeII: [16, 20], gradeIII: [21, 30], urgentAbove: 25 },
-  vegf: { low: 150 }, // pg/mL - PLACEHOLDER, needs a source
-  risk: { lowMax: 2, moderateMax: 5 },
+  // Protocol 21.4 descriptive bands (3 markers, range -3..+3); exploratory, not validated.
+  bands: { favourableMin: 2, unfavourableMax: -2 },
+  // HbA1c is not scheduled at Week 6 (protocol section 11).
+  hba1cTimepoints: [0, 12] as number[],
+  saintElian: { min: 10, max: 30 },
 } as const;

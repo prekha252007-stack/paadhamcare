@@ -2,19 +2,25 @@
 import { useState } from 'react';
 import { supabaseBrowser } from '@/lib/supabase/client';
 import { downscale } from '@/lib/image';
-import WoundEditor from './WoundEditor';
+import WoundEditor, { type Pt } from './WoundEditor';
+import { CONFIG } from '@/lib/config';
 
 interface Analysis {
   status: string; gi?: number; slough?: number; eschar?: number;
-  boundary_confidence?: number; tissue_confidence?: number;
+  boundary_confidence?: number | null; tissue_confidence?: number;
   overlay_jpeg_base64?: string; boundary_png_base64?: string; model_version?: string;
 }
 
-const num = (v: string) => (v.trim() === '' ? null : Number(v));
+const num = (v: string | undefined) => (v == null || v.trim() === '' ? null : Number(v));
+const GRID = 224;
 
 export default function EntryForm({ patientId, siteId, timepoint }: { patientId: string; siteId: string; timepoint: 0 | 6 | 12 }) {
+  const hasHba1c = CONFIG.hba1cTimepoints.includes(timepoint);
   const [f, setF] = useState<Record<string, string>>({});
+  const [flags, setFlags] = useState({ pdgf_unavailable: false, topical_pdgf: false });
+  const [infection, setInfection] = useState('');
   const [photo, setPhoto] = useState<Blob | null>(null);
+  const [dims, setDims] = useState<{ w: number; h: number } | null>(null);
   const [preview, setPreview] = useState('');
   const [ai, setAi] = useState<Analysis | null>(null);
   const [tissue, setTissue] = useState({ gi: '', slough: '', eschar: '' });
@@ -22,16 +28,34 @@ export default function EntryForm({ patientId, siteId, timepoint }: { patientId:
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [maskBlob, setMaskBlob] = useState<Blob | null>(null);
-  const [edited, setEdited] = useState(false);   // outline changed by clinician at any point
-  const [dirty, setDirty] = useState(false);     // outline changed since last recalculation
+  const [cells, setCells] = useState(0);
+  const [scalePts, setScalePts] = useState<[Pt, Pt] | null>(null);
+  const [refCm, setRefCm] = useState('');
+  const [edited, setEdited] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+
+  const nlr = num(f.neutrophil) && num(f.lymphocyte) ? (num(f.neutrophil)! / num(f.lymphocyte)!) : null;
+
+  // wound area (cm²) from outline cells and the on-photo scale
+  let pxPerCm: number | null = null;
+  let areaCm2: number | null = null;
+  if (dims && scalePts && num(refCm) && num(refCm)! > 0) {
+    const d = Math.hypot((scalePts[1].x - scalePts[0].x) * dims.w, (scalePts[1].y - scalePts[0].y) * dims.h);
+    if (d > 0) {
+      pxPerCm = d / num(refCm)!;
+      areaCm2 = (cells * (dims.w / GRID) * (dims.h / GRID)) / (pxPerCm * pxPerCm);
+    }
+  }
 
   async function pick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    setMsg(''); setAi(null); setReviewed(false); setMaskBlob(null); setEdited(false); setDirty(false);
+    setMsg(''); setAi(null); setReviewed(false); setMaskBlob(null); setEdited(false); setDirty(false); setScalePts(null); setCells(0);
     try {
       const blob = await downscale(file);
+      const bmp = await createImageBitmap(blob);
+      setDims({ w: bmp.width, h: bmp.height });
       setPhoto(blob);
       setPreview(URL.createObjectURL(blob));
       setBusy(true);
@@ -58,7 +82,6 @@ export default function EntryForm({ patientId, siteId, timepoint }: { patientId:
       const r = await fetch('/api/analyse', { method: 'POST', body: fd });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error ?? 'analysis failed');
-      // keep our own outline; only take tissue numbers and overlay
       setAi({ ...j, boundary_png_base64: ai?.boundary_png_base64 });
       setDirty(false); setReviewed(false);
       if (j.status === 'ok') setTissue({ gi: String(j.gi), slough: String(j.slough), eschar: String(j.eschar) });
@@ -78,6 +101,8 @@ export default function EntryForm({ patientId, siteId, timepoint }: { patientId:
       if (!reviewed) return setMsg('Tick the box to confirm you reviewed the tissue values.');
     }
     if (dirty) return setMsg('You changed the outline. Press Recalculate tissue before saving.');
+    if (num(f.lymphocyte) === 0) return setMsg('Lymphocyte count cannot be zero.');
+    if (areaCm2 == null && (scalePts || num(refCm))) return setMsg('Scale incomplete: tap two points on the ruler AND enter its length in cm, or clear both.');
     setBusy(true);
     const sb = supabaseBrowser();
     const { data: { user } } = await sb.auth.getUser();
@@ -95,16 +120,19 @@ export default function EntryForm({ patientId, siteId, timepoint }: { patientId:
       const up = await sb.storage.from('wound-images').upload(`${base}-overlay.jpg`, new Blob([bytes], { type: 'image/jpeg' }), { contentType: 'image/jpeg', upsert: true });
       if (!up.error) overlay_path = `${base}-overlay.jpg`;
     }
-    if (maskBlob && photo && (edited || ai?.status === 'ok')) {
+    if (maskBlob && photo) {
       const up = await sb.storage.from('wound-images').upload(`${base}-mask.png`, maskBlob, { contentType: 'image/png', upsert: true });
       if (!up.error) mask_path = `${base}-mask.png`;
     }
     const cnn = ai?.status === 'ok';
     const { error } = await sb.from('assessments').insert({
       patient_id: patientId, timepoint,
-      vegf: num(f.vegf), cxcl8: num(f.cxcl8), cxcl10: num(f.cxcl10),
-      ga_raw: num(f.ga_raw), albumin: num(f.albumin), saint_elian: num(f.saint_elian),
-      rdw: num(f.rdw ?? ''), neutrophil: num(f.neutrophil ?? ''), lymphocyte: num(f.lymphocyte ?? ''),
+      neutrophil: num(f.neutrophil), lymphocyte: num(f.lymphocyte),
+      hscrp: num(f.hscrp), hba1c: hasHba1c ? num(f.hba1c) : num(f.hba1c),
+      pdgf: flags.pdgf_unavailable ? null : num(f.pdgf), pdgf_unavailable: flags.pdgf_unavailable,
+      saint_elian: num(f.saint_elian),
+      infection_status: infection || null, topical_pdgf: flags.topical_pdgf, treatment_notes: f.treatment_notes || null,
+      wound_area_cm2: areaCm2 == null ? null : Number(areaCm2.toFixed(3)), scale_px_per_cm: pxPerCm == null ? null : Number(pxPerCm.toFixed(3)),
       gi_pct: t.gi, slough_pct: t.slough, eschar_pct: t.eschar,
       ai_gi_pct: cnn ? ai!.gi : null, ai_slough_pct: cnn ? ai!.slough : null, ai_eschar_pct: cnn ? ai!.eschar : null,
       analysis_method: anyTissue ? (cnn ? (edited ? 'cnn+outline' : 'cnn') : 'manual') : null,
@@ -117,45 +145,72 @@ export default function EntryForm({ patientId, siteId, timepoint }: { patientId:
     window.location.href = `/patients/${patientId}`;
   }
 
-  const field = (k: string, label: string, step = 'any', req = true) => (
-    <div><label>{label}</label><input type="number" step={step} inputMode="decimal" required={req} value={f[k] ?? ''} onChange={set(k)} /></div>
+  const field = (k: string, label: string, step = 'any', req = true, disabled = false) => (
+    <div><label>{label}</label><input type="number" step={step} inputMode="decimal" required={req && !disabled} disabled={disabled} value={f[k] ?? ''} onChange={set(k)} /></div>
   );
 
   return (
     <form onSubmit={save}>
       <div className="card">
-        <h2>Left channel · wound exudate</h2>
-        <div className="grid">{field('vegf', 'VEGF (pg/mL)')}{field('cxcl8', 'CXCL8')}{field('cxcl10', 'CXCL10')}</div>
+        <h2>Systemic biomarkers (blood)</h2>
+        <div className="grid">
+          {field('neutrophil', 'Absolute neutrophils')}
+          {field('lymphocyte', 'Absolute lymphocytes')}
+          {field('hscrp', 'hsCRP (mg/L)')}
+          {hasHba1c ? field('hba1c', 'HbA1c (%)') : <div><label>HbA1c (%)</label><input disabled placeholder="Not scheduled at Week 6" /></div>}
+        </div>
+        <p className="mute">NLR = {nlr == null ? '-' : nlr.toFixed(2)} (calculated).</p>
       </div>
+
       <div className="card">
-        <h2>Right channel · serum</h2>
-        <div className="grid">{field('ga_raw', 'Glycated albumin')}{field('albumin', 'Albumin')}</div>
+        <h2>Wound-fluid PDGF</h2>
+        {field('pdgf', 'PDGF concentration (assay units, typically pg/mL)', 'any', true, flags.pdgf_unavailable)}
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <input type="checkbox" style={{ width: 20 }} checked={flags.pdgf_unavailable} onChange={(e) => setFlags({ ...flags, pdgf_unavailable: e.target.checked })} />
+          Sample unavailable (not enough exudate or unsafe to collect)
+        </label>
       </div>
+
       <div className="card">
         <h2>Clinical</h2>
-        <div className="grid">{field('saint_elian', 'Saint Elian (10-30)', '1')}</div>
-        <h2 style={{ marginTop: 12 }}>CBC (optional)</h2>
-        <div className="grid">{field('rdw', 'RDW', 'any', false)}{field('neutrophil', 'Neutrophils', 'any', false)}{field('lymphocyte', 'Lymphocytes', 'any', false)}</div>
+        <div className="grid">{field('saint_elian', `Saint Elian score (${CONFIG.saintElian.min}-${CONFIG.saintElian.max})`, '1')}</div>
+        <label>Infection status (clinical criteria)</label>
+        <select value={infection} onChange={(e) => setInfection(e.target.value)}>
+          <option value="">Not recorded</option><option value="infected">Clinically infected</option><option value="non_infected">Non-infected</option>
+        </select>
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <input type="checkbox" style={{ width: 20 }} checked={flags.topical_pdgf} onChange={(e) => setFlags({ ...flags, topical_pdgf: e.target.checked })} />
+          Exogenous PDGF-containing topical used (affects wound-fluid PDGF)
+        </label>
+        <label>Treatments since last visit (antibiotics, debridement, offloading, NPWT, etc.)</label>
+        <textarea value={f.treatment_notes ?? ''} onChange={(e) => setF({ ...f, treatment_notes: e.target.value })} />
       </div>
+
       <div className="card">
-        <h2>Wound photo</h2>
+        <h2>Wound photo, outline and tissue</h2>
+        <p className="mute">Photograph with a ruler or scale sticker beside the wound, camera held parallel to the wound at a consistent distance.</p>
         <input type="file" accept="image/*" capture="environment" onChange={pick} />
-        {busy && <p className="mute">Analysing…</p>}
+        {busy && <p className="mute">Working…</p>}
         {preview && !ai && <img className="w" src={preview} alt="Wound" style={{ marginTop: 8 }} />}
         {preview && ai && (
           <div style={{ marginTop: 8 }}>
             <WoundEditor
               imageUrl={preview}
               initialMaskB64={ai.boundary_png_base64 ?? null}
-              onMaskChange={(b, userEdited) => { setMaskBlob(b); if (userEdited) { setEdited(true); setDirty(true); } }}
+              onScalePoints={setScalePts}
+              onMaskChange={(b, userEdited, c) => { setMaskBlob(b); setCells(c); if (userEdited) { setEdited(true); setDirty(true); } }}
             />
             <button type="button" disabled={busy || !maskBlob} onClick={recalc} style={{ marginTop: 8 }}>Recalculate tissue</button>
+            <div className="grid" style={{ marginTop: 8 }}>
+              <div><label>Scale length between your two taps (cm)</label><input type="number" step="any" value={refCm} onChange={(e) => setRefCm(e.target.value)} /></div>
+              <div><label>Wound area</label><input readOnly value={areaCm2 == null ? 'set scale to calculate' : `${areaCm2.toFixed(2)} cm²`} /></div>
+            </div>
           </div>
         )}
         {ai?.overlay_jpeg_base64 && (
           <>
-            <img className="w" src={`data:image/jpeg;base64,${ai.overlay_jpeg_base64}`} alt="CNN overlay" style={{ marginTop: 8 }} />
-            <p className="mute">Tissue map (green granulation, yellow slough, dark eschar) inside the red outline. Tissue confidence {ai.tissue_confidence}. This is a suggestion; check it against the wound.</p>
+            <img className="w" src={`data:image/jpeg;base64,${ai.overlay_jpeg_base64}`} alt="Tissue map" style={{ marginTop: 8 }} />
+            <p className="mute">Tissue map (green granulation, yellow slough, dark eschar) inside the outline. Confidence {ai.tissue_confidence}. A suggestion only; check it against the wound.</p>
           </>
         )}
         <div className="grid">
@@ -168,6 +223,7 @@ export default function EntryForm({ patientId, siteId, timepoint }: { patientId:
           I reviewed these tissue values against the wound
         </label>
       </div>
+
       <div className="card"><label>Notes</label><textarea value={f.notes ?? ''} onChange={(e) => setF({ ...f, notes: e.target.value })} /></div>
       <p className="err">{msg}</p>
       <button disabled={busy}>{busy ? 'Working…' : 'Save'}</button>

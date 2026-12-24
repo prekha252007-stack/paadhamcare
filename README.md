@@ -19,3 +19,9 @@ Next.js (Vercel) + Supabase (database, auth, private photo storage) + Python/ONN
 - Scoring uses risk points: improving 0, stable 1, worsening 2; composite 0-8; 0-2 Low (Responder), 3-5 Moderate (Slow responder), 6-8 High (Non-responder).
 - The CNN output is a suggestion; saving requires clinician review, and corrections are stored next to the model's values.
 - Decision support only. Check CDSCO software-as-medical-device, ethics approval and DPDP Act obligations before multi-hospital use.
+
+## Study protocol (ICMR STS2025-14536)
+The data model follows the protocol: NLR, hsCRP, HbA1c (not at Week 6), wound-fluid PDGF, Saint Elian, wound area (cm2, from an on-photo scale), CNN-assisted tissue composition with clinician-corrected outlines, and clinician-recorded outcomes.
+- Run `supabase/migrations/0002_mask_path.sql` and `0003_protocol_biomarkers.sql` in the Supabase SQL editor.
+- LBRS meaningful-change thresholds are intentionally unset in `web/src/lib/config.ts` (protocol 21.3 requires justification per marker). Until set, only % changes are shown.
+- The app gives no treatment recommendations (protocol 21.6).

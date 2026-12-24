@@ -25,19 +25,23 @@ export interface Assessment {
   patient_id: string;
   timepoint: 0 | 6 | 12;
   assessed_on: string;
-  vegf: number;
-  cxcl8: number;
-  cxcl10: number;
-  ga_raw: number;
-  albumin: number;
-  saint_elian: number;
-  rdw: number | null;
+  // systemic
   neutrophil: number | null;
   lymphocyte: number | null;
-  ratio: number;
-  ga_pct: number;
   nlr: number | null;
-  rdw_alb: number | null;
+  hscrp: number | null;
+  hba1c: number | null;
+  // wound fluid
+  pdgf: number | null;
+  pdgf_unavailable: boolean;
+  // clinical
+  saint_elian: number;
+  infection_status: 'infected' | 'non_infected' | null;
+  topical_pdgf: boolean;
+  treatment_notes: string | null;
+  // wound image measures
+  wound_area_cm2: number | null;
+  scale_px_per_cm: number | null;
   gi_pct: number | null;
   slough_pct: number | null;
   eschar_pct: number | null;
@@ -49,15 +53,30 @@ export interface Assessment {
   tissue_reviewed: boolean;
   notes: string | null;
   photo_path: string | null;
-  mask_path: string | null;
   overlay_path: string | null;
+  mask_path: string | null;
 }
 
-/** Minimal values the scoring engine needs from an assessment. */
+export interface Outcome {
+  patient_id: string;
+  healing_status: 'complete' | 'incomplete' | null;
+  healed_on: string | null;
+  amputation: 'none' | 'minor' | 'major';
+  amputation_on: string | null;
+  amputation_indication: string | null;
+  deterioration: boolean;
+  notes: string | null;
+}
+
+/** Plain numbers the scoring code needs (null = not recorded). */
 export interface Measures {
-  ratio: number;
-  vegf: number;
-  ga_pct: number;
-  saint_elian: number;
+  nlr: number | null;
+  hscrp: number | null;
+  hba1c: number | null;
+  pdgf: number | null;
+  saint_elian: number | null;
+  wound_area_cm2: number | null;
   gi_pct: number | null;
+  slough_pct: number | null;
+  eschar_pct: number | null;
 }
