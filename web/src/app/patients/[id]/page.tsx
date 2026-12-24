@@ -33,6 +33,12 @@ export default async function PatientPage({ params }: { params: { id: string } }
     }
   }
 
+  const annotated: Record<string, string> = {};
+  for (const a of as) {
+    const { data } = await sb.storage.from('wound-images').createSignedUrl(`${p.site_id}/${p.id}/tp${a.timepoint}-annotated.jpg`, 600);
+    if (data) annotated[a.id] = data.signedUrl;
+  }
+
   return (
     <>
       <Nav profile={profile} />
@@ -74,6 +80,7 @@ export default async function PatientPage({ params }: { params: { id: string } }
                       </div>
                     )}
                     {signed[a.id] && <img className="w" src={signed[a.id]} alt="Tissue map" style={{ marginTop: 8 }} />}
+                    {annotated[a.id] && <><p className="mute" style={{ marginTop: 8 }}>Clinician markings</p><img className="w" src={annotated[a.id]} alt="Photo with clinician markings" /></>}
                   </div>
                 </>
               )}
