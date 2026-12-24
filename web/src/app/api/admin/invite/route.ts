@@ -27,7 +27,7 @@ export async function POST(req: Request) {
   if (role === 'clinician' && !siteId) return NextResponse.json({ error: 'clinicians need a hospital' }, { status: 400 });
 
   const origin = new URL(req.url).origin;
-  const { data, error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: origin });
+  const { data, error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: `${origin}/auth/set-password` });
   if (error || !data.user) return NextResponse.json({ error: error?.message ?? 'invite failed' }, { status: 400 });
 
   const { error: pErr } = await admin.from('profiles').upsert({

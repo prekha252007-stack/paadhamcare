@@ -7,7 +7,7 @@ Next.js (Vercel) + Supabase (database, auth, private photo storage) + Python/ONN
 
 1. **Supabase**: create a project, run `supabase/migrations/0001_init.sql` in the SQL editor.
    - Authentication → Users → add yourself, then run the bootstrap SQL at the bottom of the migration to make yourself admin.
-   - Authentication → Email Templates → *Invite user*: set the link to
+   - Invite emails use Supabase's default template (editing templates needs custom SMTP). Invites land on `/auth/set-password`. Optional, with custom SMTP: Email Templates → Invite user, link
      `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next=/auth/set-password`
    - Authentication → URL Configuration: set Site URL to your Vercel URL.
 2. **CNN → ONNX**: run `scripts/convert_to_onnx.py` in the Colab where you trained. Copy `stage1.onnx` and `stage2.onnx` to `inference/models/`. Confirm `PREPROCESS` and the tissue class order (see script output).
