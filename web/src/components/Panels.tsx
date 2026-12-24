@@ -1,49 +1,69 @@
-import type { BaselineProfile, FollowUpResult } from '@/lib/scoring';
+import type { Changes, LbrsResult } from '@/lib/scoring';
+import type { Measures } from '@/lib/types';
 
-const T = { improving: '↓ better', stable: '→ stable', worsening: '↑ worse' } as const;
+const f = (v: number | null | undefined, d = 1) => (v == null ? '-' : Number(v).toFixed(d));
+const sgn = (v: number | null, d = 1, unit = '') => (v == null ? '-' : `${v > 0 ? '+' : ''}${v.toFixed(d)}${unit}`);
+const SCORE = { '1': '+1 (decrease)', '0': '0 (stable)', '-1': '-1 (increase)' } as const;
 
-export function BaselinePanel({ p }: { p: BaselineProfile }) {
+export function BaselinePanel({ m }: { m: Measures }) {
   const rows: [string, string][] = [
-    ['Inflammation (CXCL8/CXCL10)', p.inflammation],
-    ['Glycation (GA%)', p.glycation],
-    ['Wound severity (Saint Elian)', p.gradeLabel],
-    ['Granulation index', p.gi],
-    ['Angiogenesis', p.angiogenesis],
+    ['NLR', f(m.nlr, 2)],
+    ['hsCRP (mg/L)', f(m.hscrp, 1)],
+    ['HbA1c (%)', f(m.hba1c, 1)],
+    ['Wound-fluid PDGF', m.pdgf == null ? 'not available' : f(m.pdgf, 1)],
+    ['Saint Elian score', f(m.saint_elian, 0)],
+    ['Wound area (cm²)', f(m.wound_area_cm2, 2)],
+    ['Granulation / slough / eschar (%)', [m.gi_pct, m.slough_pct, m.eschar_pct].every((v) => v == null) ? '-' : `${f(m.gi_pct)} / ${f(m.slough_pct)} / ${f(m.eschar_pct)}`],
   ];
   return (
     <div className="card">
-      <h2>Baseline biological profile</h2>
+      <h2>Baseline</h2>
       <table><tbody>{rows.map(([k, v]) => <tr key={k}><td>{k}</td><td><b>{v}</b></td></tr>)}</tbody></table>
-      {p.gaDisclaimer && <p className="mute">{p.gaDisclaimer}</p>}
-      <p className="mute">No composite score at baseline. Trends are assessed from Week 6.</p>
+      <p className="mute">Continuous values only. No cut-offs or categories are applied at baseline (protocol 21.1).</p>
     </div>
   );
 }
 
-export function FollowUpPanel({ r, tp }: { r: FollowUpResult; tp: 6 | 12 }) {
-  const rows: [string, string, number | null][] = [
-    ['CXCL8/CXCL10 ratio', r.trends.ratio, r.points.ratio],
-    ['VEGF', r.trends.vegf, r.points.vegf],
-    ['GA%', r.trends.ga, r.points.ga],
-    ['Saint Elian', r.trends.saintElian, r.points.saintElian],
-    ['Granulation (not scored)', r.trends.gi ?? 'n/a', null],
-  ];
+export function FollowUpPanel({ lb, ch, tp }: { lb: LbrsResult; ch: Changes; tp: 6 | 12 }) {
   return (
     <div className="card">
-      <h2>Week {tp} {tp === 6 ? '(provisional)' : '(definitive)'}</h2>
-      <table><tbody>
-        {rows.map(([k, t, pts]) => (
-          <tr key={k}><td>{k}</td><td className={t}>{(T as any)[t] ?? t}</td><td>{pts ?? ''}</td></tr>
-        ))}
-      </tbody></table>
+      <h2>Week {tp}: change from baseline</h2>
+
+      <h2 style={{ fontSize: 15, marginTop: 12 }}>Longitudinal Biomarker Response Score (exploratory)</h2>
+      <table>
+        <thead><tr><th>Marker</th><th>Baseline</th><th>Week {tp}</th><th>% change</th><th>LBRS</th></tr></thead>
+        <tbody>
+          {lb.markers.map((m) => (
+            <tr key={m.key}>
+              <td>{m.label}</td><td>{f(m.base, 2)}</td><td>{f(m.cur, 2)}</td>
+              <td>{sgn(m.pctChange, 1, '%')}</td>
+              <td>{m.score == null ? <span className="mute">n/a ({m.reason})</span> : SCORE[String(m.score) as keyof typeof SCORE]}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       <p>
-        Composite risk score <b>{r.composite}/8</b> (0 = all improving, 8 = all worsening) ·{' '}
-        <b className={r.risk}>{r.risk} risk</b> · <b>{r.responseClass}</b>
+        Composite LBRS: <b>{lb.total == null ? 'unavailable' : `${lb.total > 0 ? '+' : ''}${lb.total}`}</b>{' '}
+        <span className="mute">(range {lb.range[0]} to +{lb.range[1]})</span>
+        {lb.band && <> · <b>{lb.band}</b></>}
       </p>
-      {r.axes.length > 0 && <p>Dominant axis: <b>{r.axes.join(', ')}</b></p>}
-      {r.flags.map((f) => <p key={f} className="err">{f}</p>)}
-      <p>{r.nextStep}</p>
-      <p className="mute">Rules version {r.configVersion} (draft thresholds, pending validation). Decision support only; clinician judgement prevails.</p>
+      {lb.note && <p className="mute">{lb.note}</p>}
+
+      <h2 style={{ fontSize: 15, marginTop: 12 }}>Wound-fluid PDGF (analysed separately, no direction score)</h2>
+      <p>Change: {sgn(ch.pdgfAbs, 1)} ({sgn(ch.pdgfPct, 1, '%')})</p>
+
+      <h2 style={{ fontSize: 15, marginTop: 12 }}>Wound measures</h2>
+      <table><tbody>
+        <tr><td>Wound area</td><td>{sgn(ch.areaAbs, 2, ' cm²')} ({sgn(ch.areaPct, 1, '%')})</td></tr>
+        <tr><td>Saint Elian score</td><td>{sgn(ch.saintElianDelta, 0)}</td></tr>
+        <tr><td>Granulation (percentage points)</td><td>{sgn(ch.giDelta)}</td></tr>
+        <tr><td>Slough (percentage points)</td><td>{sgn(ch.sloughDelta)}</td></tr>
+        <tr><td>Eschar (percentage points)</td><td>{sgn(ch.escharDelta)}</td></tr>
+      </tbody></table>
+
+      <p className="mute">
+        Exploratory research measures only (rules {lb.configVersion}). Not a validated clinical score, and not used to direct treatment or amputation decisions (protocol 21.6).
+      </p>
     </div>
   );
 }

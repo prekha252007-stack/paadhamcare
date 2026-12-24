@@ -2,18 +2,16 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireProfile } from '@/lib/auth';
 import { supabaseServer } from '@/lib/supabase/server';
-import { baselineProfile, evaluateFollowUp } from '@/lib/scoring';
-import type { Assessment, Measures, Patient } from '@/lib/types';
+import { changes, lbrs, measuresOf } from '@/lib/scoring';
+import type { Assessment, Outcome, Patient } from '@/lib/types';
 import Nav from '@/components/Nav';
 import { BaselinePanel, FollowUpPanel } from '@/components/Panels';
 import TrajectoryCharts from '@/components/TrajectoryCharts';
+import OutcomeForm from '@/components/OutcomeForm';
 
 export const dynamic = 'force-dynamic';
 
-const m = (a: Assessment): Measures => ({
-  ratio: Number(a.ratio), vegf: Number(a.vegf), ga_pct: Number(a.ga_pct),
-  saint_elian: Number(a.saint_elian), gi_pct: a.gi_pct == null ? null : Number(a.gi_pct),
-});
+const nn = (v: unknown) => (v == null ? null : Number(v));
 
 export default async function PatientPage({ params }: { params: { id: string } }) {
   const profile = await requireProfile();
@@ -21,6 +19,7 @@ export default async function PatientPage({ params }: { params: { id: string } }
   const { data: patient } = await sb.from('patients').select('*').eq('id', params.id).maybeSingle();
   if (!patient) notFound();
   const { data: list } = await sb.from('assessments').select('*').eq('patient_id', params.id).order('timepoint');
+  const { data: outcome } = await sb.from('outcomes').select('*').eq('patient_id', params.id).maybeSingle();
   const as = (list ?? []) as Assessment[];
   const by = (t: number) => as.find((a) => a.timepoint === t);
   const base = by(0);
@@ -55,20 +54,26 @@ export default async function PatientPage({ params }: { params: { id: string } }
                 </div>
               ) : (
                 <>
-                  {tp === 0 ? <BaselinePanel p={baselineProfile(m(a))} /> : base ? <FollowUpPanelSafe base={m(base)} cur={m(a)} tp={tp as 6 | 12} /> : null}
+                  {tp === 0 ? (
+                    <BaselinePanel m={measuresOf(a)} />
+                  ) : base ? (
+                    <FollowUpPanel lb={lbrs(measuresOf(base), measuresOf(a), tp as 6 | 12)} ch={changes(measuresOf(base), measuresOf(a))} tp={tp as 6 | 12} />
+                  ) : null}
                   <div className="card">
                     <b>{label}</b> <span className="mute">{a.assessed_on}</span>
                     <div className="mute">
-                      Ratio {Number(a.ratio).toFixed(2)} · VEGF {a.vegf} · GA {Number(a.ga_pct).toFixed(1)}% · Saint Elian {a.saint_elian}
-                      {a.gi_pct != null && ` · GI ${a.gi_pct}%`}
+                      {a.infection_status && `Infection: ${a.infection_status === 'infected' ? 'clinically infected' : 'non-infected'}`}
+                      {a.topical_pdgf && ' · topical PDGF used'}
                     </div>
+                    {a.treatment_notes && <div className="mute">Treatment: {a.treatment_notes}</div>}
                     {a.analysis_method && (
                       <div className="mute">
-                        Tissue: {a.analysis_method === 'cnn' ? 'CNN suggestion' : 'manual'}{a.tissue_reviewed ? ', clinician reviewed' : ''}
-                        {a.ai_gi_pct != null && a.gi_pct != null && Number(a.ai_gi_pct) !== Number(a.gi_pct) && ` (model GI ${a.ai_gi_pct}% → corrected ${a.gi_pct}%)`}
+                        Tissue: {a.analysis_method === 'manual' ? 'manual' : a.analysis_method === 'cnn+outline' ? 'CNN with clinician-corrected outline' : 'CNN suggestion'}
+                        {a.tissue_reviewed ? ', clinician reviewed' : ''}
+                        {nn(a.ai_gi_pct) != null && nn(a.gi_pct) != null && nn(a.ai_gi_pct) !== nn(a.gi_pct) && ` (model granulation ${a.ai_gi_pct}% → corrected ${a.gi_pct}%)`}
                       </div>
                     )}
-                    {signed[a.id] && <img className="w" src={signed[a.id]} alt="Wound overlay" style={{ marginTop: 8 }} />}
+                    {signed[a.id] && <img className="w" src={signed[a.id]} alt="Tissue map" style={{ marginTop: 8 }} />}
                   </div>
                 </>
               )}
@@ -76,19 +81,20 @@ export default async function PatientPage({ params }: { params: { id: string } }
           );
         })}
 
+        <h2>Outcomes</h2>
+        <OutcomeForm patientId={p.id} initial={(outcome as Outcome | null) ?? null} />
+
         <h2>Trajectory</h2>
         <TrajectoryCharts
-          rows={as.map((a) => ({ label: a.timepoint === 0 ? 'Base' : `Wk${a.timepoint}`, ratio: Number(a.ratio), vegf: Number(a.vegf), ga_pct: Number(a.ga_pct), saint_elian: a.saint_elian, gi_pct: a.gi_pct == null ? null : Number(a.gi_pct) }))}
+          rows={as.map((a) => ({
+            label: a.timepoint === 0 ? 'Base' : `Wk${a.timepoint}`,
+            nlr: nn(a.nlr), hscrp: nn(a.hscrp), hba1c: nn(a.hba1c),
+            pdgf: a.pdgf_unavailable ? null : nn(a.pdgf),
+            saint_elian: nn(a.saint_elian), area: nn(a.wound_area_cm2),
+            gi: nn(a.gi_pct), slough: nn(a.slough_pct), eschar: nn(a.eschar_pct),
+          }))}
         />
       </div>
     </>
   );
-}
-
-function FollowUpPanelSafe({ base, cur, tp }: { base: Measures; cur: Measures; tp: 6 | 12 }) {
-  try {
-    return <FollowUpPanel r={evaluateFollowUp(base, cur, tp)} tp={tp} />;
-  } catch (e) {
-    return <div className="card err">Cannot score: {(e as Error).message}</div>;
-  }
 }
